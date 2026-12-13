@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Check,
-  Download,
-  FileImage,
-  FolderOpen,
-  ImagePlus,
-  LoaderCircle,
-  Pencil,
-  Search,
-  Sparkles,
-  Trash2,
-  Upload,
-  X,
-} from 'lucide-react'
+  LuCheck as Check,
+  LuDownload as Download,
+  LuFileImage as FileImage,
+  LuFolderOpen as FolderOpen,
+  LuImagePlus as ImagePlus,
+  LuLoaderCircle as LoaderCircle,
+  LuPencil as Pencil,
+  LuSearch as Search,
+  LuSparkles as Sparkles,
+  LuTrash2 as Trash2,
+  LuUpload as Upload,
+  LuX as X,
+} from 'react-icons/lu'
 import {
   exampleProjects,
   type ExampleProjectId,

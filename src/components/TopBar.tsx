@@ -1,15 +1,15 @@
 import {
-  ArrowLeft,
-  BoxSelect,
-  Check,
-  Crosshair,
-  Download,
-  FolderOpen,
-  Grid3X3,
-  ImagePlus,
-  Keyboard,
-  Palette,
-} from 'lucide-react'
+  LuArrowLeft as ArrowLeft,
+  LuSquareDashed as BoxSelect,
+  LuCheck as Check,
+  LuCrosshair as Crosshair,
+  LuDownload as Download,
+  LuFolderOpen as FolderOpen,
+  LuGrid3X3 as Grid3X3,
+  LuImagePlus as ImagePlus,
+  LuKeyboard as Keyboard,
+  LuPalette as Palette,
+} from 'react-icons/lu'
 import { useEffect, useState } from 'react'
 import type { EditorStep } from '../domain/types'
 import type { AppPath } from '../domain/appRoutes'

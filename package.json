@@ -15,9 +15,9 @@
     "dexie": "^4.3.0",
     "fflate": "^0.8.2",
     "konva": "^10.2.0",
-    "lucide-react": "^0.545.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "react-icons": "5.7.0",
     "react-konva": "^19.2.3",
     "zod": "^4.3.6",
     "zustand": "^5.0.11"

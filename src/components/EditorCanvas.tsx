@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Check, Eye, EyeOff, Layers3 } from 'lucide-react'
+import {
+  LuCheck as Check,
+  LuEye as Eye,
+  LuEyeOff as EyeOff,
+  LuLayers3 as Layers3,
+} from 'react-icons/lu'
 import { OffsetOverlay } from './OffsetOverlay'
 import type Konva from 'konva'
 import {

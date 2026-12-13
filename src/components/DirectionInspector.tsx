@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, LoaderCircle, RotateCcw, ScanSearch, Search } from 'lucide-react'
+import {
+  LuChevronDown as ChevronDown,
+  LuLoaderCircle as LoaderCircle,
+  LuRotateCcw as RotateCcw,
+  LuScanSearch as ScanSearch,
+  LuSearch as Search,
+} from 'react-icons/lu'
 import type { AutoAnalyzeRequest, AutoAnalyzeResponse } from '../domain/analysisProtocol'
 import {
   DIRECTION_ROTATIONS,

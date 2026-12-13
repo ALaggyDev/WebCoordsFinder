@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import {
-  AlertTriangle,
-  CheckCircle2,
-  Crosshair,
-  FolderOpen,
-  ImagePlus,
-  Info,
-  LoaderCircle,
-  ShieldCheck,
-  X,
-} from 'lucide-react'
+  LuTriangleAlert as AlertTriangle,
+  LuCircleCheck as CheckCircle2,
+  LuCrosshair as Crosshair,
+  LuFolderOpen as FolderOpen,
+  LuImagePlus as ImagePlus,
+  LuInfo as Info,
+  LuLoaderCircle as LoaderCircle,
+  LuShieldCheck as ShieldCheck,
+  LuX as X,
+} from 'react-icons/lu'
 import './App.css'
 import { EditorCanvas } from './components/EditorCanvas'
 import { Inspector } from './components/Inspector'

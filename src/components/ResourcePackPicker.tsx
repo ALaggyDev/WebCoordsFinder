@@ -1,5 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, LoaderCircle, PackageOpen, Settings, TriangleAlert, Upload } from 'lucide-react'
+import {
+  LuCheck as Check,
+  LuLoaderCircle as LoaderCircle,
+  LuPackageOpen as PackageOpen,
+  LuSettings as Settings,
+  LuTriangleAlert as TriangleAlert,
+  LuUpload as Upload,
+} from 'react-icons/lu'
 import { importResourcePack } from '../domain/resourcePacks'
 import type { ResourcePackSettings } from '../domain/types'
 import { useEditorStore } from '../store/editorStore'

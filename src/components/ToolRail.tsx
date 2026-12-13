@@ -1,14 +1,13 @@
 import {
-  Box,
-  Compass,
-  Crosshair,
-  Eraser,
-  Github,
-  Move3d,
-  Redo2,
-  Undo2,
-  Youtube,
-} from 'lucide-react'
+  LuBox as Box,
+  LuCompass as Compass,
+  LuCrosshair as Crosshair,
+  LuEraser as Eraser,
+  LuMove3D as Move3d,
+  LuRedo2 as Redo2,
+  LuUndo2 as Undo2,
+} from 'react-icons/lu'
+import { SiDiscord, SiGithub, SiYoutube } from 'react-icons/si'
 import type { EditorTool } from '../domain/types'
 import {
   isWorldUpResolved,
@@ -132,7 +131,17 @@ export function ToolRail() {
           title="WebCoordsFinder on GitHub"
           aria-label="Open Github"
         >
-          <Github size={19} />
+          <SiGithub size={19} aria-hidden="true" />
+        </a>
+        <a
+          className="tool-button social-link"
+          href="https://discord.gg/jSpsqjyXYM"
+          target="_blank"
+          rel="noreferrer"
+          title="Discord"
+          aria-label="Open Discord invite"
+        >
+          <SiDiscord size={19} aria-hidden="true" />
         </a>
         <a
           className="tool-button social-link"
@@ -142,7 +151,7 @@ export function ToolRail() {
           title="YouTube"
           aria-label="Open YouTube Video"
         >
-          <Youtube size={19} />
+          <SiYoutube size={19} aria-hidden="true" />
         </a>
       </div>
     </aside>

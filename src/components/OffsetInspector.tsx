@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  Copy,
-  Crosshair,
-  Info,
-  Plus,
-  RotateCcw,
-  SlidersHorizontal,
-  Trash2,
-} from 'lucide-react'
+  LuCopy as Copy,
+  LuCrosshair as Crosshair,
+  LuInfo as Info,
+  LuPlus as Plus,
+  LuRotateCcw as RotateCcw,
+  LuSlidersHorizontal as SlidersHorizontal,
+  LuTrash2 as Trash2,
+} from 'react-icons/lu'
 import {
   offsetFromNibbles,
   offsetProfiles,
