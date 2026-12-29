@@ -5876,3 +5876,73 @@ button:disabled {
     font-size: 10px;
   }
 }
+
+
+.topbar-try-v2 {
+  flex: 0 0 auto;
+  margin-inline: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.topbar-try-v2:hover {
+  background: rgb(var(--accent-rgb) / .12);
+}
+
+.v2-demo-dialog {
+  width: min(580px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(24px, 6vw, 44px);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: 12px;
+  background: var(--panel-deep);
+  color: var(--text);
+  box-shadow: 0 26px 90px #0009;
+  text-align: center;
+}
+
+.v2-demo-dialog::backdrop {
+  background: #080a10bb;
+  backdrop-filter: blur(4px);
+}
+
+.v2-demo-dialog h2 {
+  margin: 0;
+  font-size: clamp(23px, 5vw, 32px);
+  line-height: 1.15;
+}
+
+.v2-demo-dialog p {
+  margin: 16px auto 0;
+  max-width: 44ch;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.v2-demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.v2-demo-actions :is(a, button) {
+  min-height: 42px;
+  padding-inline: 16px;
+  text-decoration: none;
+}
+
+@media (max-width: 1120px) {
+  .topbar-content:has(.topbar-try-v2) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+}

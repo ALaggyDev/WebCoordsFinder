@@ -94,6 +94,7 @@ function projectSummary(record: ProjectRecord): ProjectSummary {
 export async function persistProject(
   id: string,
   document: EditorDocument,
+  imageBlob?: Blob,
 ): Promise<ProjectSummary> {
   const existing = await db.projects.get(id)
   const now = Date.now()
@@ -107,7 +108,14 @@ export async function persistProject(
     updatedAt: now,
     document: safeDocument,
   }
-  await db.projects.put(record)
+  if (imageBlob) {
+    await db.transaction('rw', db.projects, db.assets, async () => {
+      await persistImage(document.image.key, imageBlob)
+      await db.projects.put(record)
+    })
+  } else {
+    await db.projects.put(record)
+  }
   return projectSummary(record)
 }
 

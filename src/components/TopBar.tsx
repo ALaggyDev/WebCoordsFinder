@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react'
 import { blockOffsetsUnavailable } from '../domain/blockOffsets'
 import type { EditorStep } from '../domain/types'
 import type { AppPath } from '../domain/appRoutes'
+import { v2Origin } from '../domain/v2Transfer'
 import type { ProjectSummary } from '../storage/db'
 import { useEditorStore } from '../store/editorStore'
 
@@ -158,6 +159,9 @@ export function TopBar({
             Back to editor
           </button>
         )}
+        <a className="topbar-try-v2" href={v2Origin} target="_blank" rel="noopener">
+          Try v2
+        </a>
       </div>
       {currentPath === '/' ? (
         <nav className="workflow" aria-label="Project workflow">

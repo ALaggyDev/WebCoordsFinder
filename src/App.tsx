@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type DragEvent } from 'react'
 import {
   LuTriangleAlert as AlertTriangle,
   LuCircleCheck as CheckCircle2,
@@ -20,6 +20,8 @@ import {
 } from './components/ProjectDialog'
 import { ToolRail } from './components/ToolRail'
 import { TopBar } from './components/TopBar'
+import { V2DemoDialog } from './components/V2DemoDialog'
+import { convertV2Project, receiveV2Project, transferId } from './domain/v2Transfer'
 import { InfoPage } from './components/InfoPages'
 import { appPathFromLocation, type AppPath } from './domain/appRoutes'
 import type {
@@ -117,6 +119,7 @@ function App() {
   const deletingProjectIdsRef = useRef(new Set<string>())
   const [busy, setBusy] = useState(false)
   const [hydrated, setHydrated] = useState(false)
+  const [incomingV2Id] = useState(() => transferId(window.location.hash))
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [projectPreviews, setProjectPreviews] = useState<
@@ -420,6 +423,42 @@ function App() {
     undo,
     currentPath,
   ])
+
+  const importV2Project = useEffectEvent(async (project: Parameters<typeof convertV2Project>[0]) => {
+    const source = URL.createObjectURL(project.image)
+    try {
+      const image = new Image()
+      image.src = source
+      await image.decode()
+      const { document: converted, skipped } = convertV2Project(project, image)
+      const restored = normalizeEditorDocument(converted)
+      restored.projectName = uniqueProjectName(restored.projectName, projects)
+      const projectId = crypto.randomUUID()
+      const summary = await persistProject(projectId, restored, project.image)
+      revokeObjectUrl(document.image.src)
+      loadDocument(restored)
+      setActiveProjectId(projectId)
+      rememberActiveProject(projectId)
+      setProjects((current) => [summary, ...current])
+      notify(
+        skipped
+          ? `Project opened from v2. ${skipped} ${skipped === 1 ? 'observation was' : 'observations were'} left out.`
+          : 'Project opened from v2 and saved on this device.',
+        skipped ? 'info' : 'success',
+      )
+    } catch (error) {
+      URL.revokeObjectURL(source)
+      throw error
+    }
+  })
+
+  useEffect(() => {
+    if (hydrated && incomingV2Id) {
+      return receiveV2Project(incomingV2Id, importV2Project, () =>
+        notify('Could not import the project from v2.', 'warning'),
+      )
+    }
+  }, [hydrated, incomingV2Id, notify])
 
   const openImagePicker = () => {
     imageInputRef.current?.click()
@@ -957,6 +996,7 @@ function App() {
           event.currentTarget.value = ''
         }}
       />
+      {currentPath === '/' && !incomingV2Id && <V2DemoDialog />}
       <ProjectDialog
         activeProjectId={activeProjectId}
         exampleStates={exampleStates}
