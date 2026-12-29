@@ -953,6 +953,72 @@ body.export-run-dialog-open {
   line-height: 1.5;
 }
 
+.coordsfinder-release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border: 1px solid rgb(var(--accent-rgb) / 0.42);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 6px;
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--text);
+}
+
+.coordsfinder-release-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 5px;
+  background: rgb(var(--accent-rgb) / 0.16);
+  color: var(--accent);
+}
+
+.coordsfinder-release-copy {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+}
+
+.coordsfinder-release-copy strong {
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.coordsfinder-release-copy p {
+  margin: 0;
+  color: var(--theme-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.coordsfinder-release a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--panel-deep);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.coordsfinder-release a:hover {
+  background: color-mix(in srgb, var(--accent) 80%, var(--text));
+  text-decoration: underline;
+}
+
+.coordsfinder-release a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .export-run-panel .field {
   gap: 6px;
 }

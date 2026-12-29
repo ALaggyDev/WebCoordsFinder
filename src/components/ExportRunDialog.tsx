@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  LuArrowUpRight as ArrowUpRight,
   LuCircleCheck as CheckCircle2,
   LuCopy as Copy,
   LuCpu as Cpu,
@@ -9,6 +10,7 @@ import {
   LuEarth as Globe2,
   LuLoaderCircle as LoaderCircle,
   LuMonitorCog as MonitorCog,
+  LuPackage as Package,
   LuPause as Pause,
   LuPlay as Play,
   LuRotateCcw as RotateCcw,
@@ -749,6 +751,22 @@ export function ExportRunDialog({
                 </div>
               )}
               <article className="run-target run-target-native">
+                <div className="coordsfinder-release">
+                  <span className="coordsfinder-release-icon" aria-hidden="true">
+                    <Package size={20} />
+                  </span>
+                  <div className="coordsfinder-release-copy">
+                    <strong>CoordsFinder v2 is out!</strong>
+                    <p>Featuring a new GUI app, better CLI usage, and more features!</p>
+                  </div>
+                  <a
+                    href="https://github.com/ALaggyDev/CoordsFinder/releases/latest"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Download latest <ArrowUpRight size={15} aria-hidden="true" />
+                  </a>
+                </div>
                 <p>
                   Export enabled texture and block offset evidence for your local CoordsFinder
                   executable.
