@@ -5896,48 +5896,45 @@ button:disabled {
 }
 
 .v2-demo-dialog {
-  width: min(580px, calc(100vw - 32px));
+  width: min(400px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);
-  padding: clamp(24px, 6vw, 44px);
+  padding: clamp(16px, 5vw, 22px);
   border: 1px solid var(--border);
   border-top: 3px solid var(--accent);
   border-radius: 12px;
   background: var(--panel-deep);
   color: var(--text);
   box-shadow: 0 26px 90px #0009;
-  text-align: center;
 }
 
 .v2-demo-dialog::backdrop {
-  background: #080a10bb;
-  backdrop-filter: blur(4px);
+  background: #080a1099;
+  backdrop-filter: blur(1px);
 }
 
 .v2-demo-dialog h2 {
   margin: 0;
-  font-size: clamp(23px, 5vw, 32px);
+  font-size: clamp(21px, 5.5vw, 25px);
   line-height: 1.15;
 }
 
 .v2-demo-dialog p {
-  margin: 16px auto 0;
-  max-width: 44ch;
+  margin: 8px 0 0;
   color: var(--muted);
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .v2-demo-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 26px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 18px;
 }
 
 .v2-demo-actions :is(a, button) {
-  min-height: 42px;
-  padding-inline: 16px;
+  min-height: 40px;
+  padding-inline: 10px;
   text-decoration: none;
 }
 
