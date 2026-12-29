@@ -27,12 +27,13 @@ import {
   cameraFacingNormal,
   chooseEdgeExtrusion,
   createEdgeExtrusionFaces,
+  createVisibleProjection,
   distance,
   dot3,
   faceCornersLattice,
   faceEdgeGeometry,
   faceNormalIndicator,
-  faceQuad,
+  faceVertex,
   fitHomography,
   flattenPoints,
   initialCameraForPlanarExtrusion,
@@ -42,12 +43,12 @@ import {
   orientationEdgeGeometry,
   projectionInfo,
   projectPoint,
-  projectScenePoint,
   refitProjection,
   scale3,
   selectedEdgeGeometry,
   same3,
 } from '../domain/geometry'
+import type { VisibleProjection } from '../domain/geometry'
 import type {
   AbstractAxis,
   FaceEdge,
@@ -193,15 +194,15 @@ function segmentsIntersect(
   )
 }
 
-function pointInConvexQuad(point: Point2, quad: Point2[]) {
-  const sides = quad.map((corner, index) =>
-    crossProduct(corner, quad[(index + 1) % quad.length], point),
+function pointInConvexPolygon(point: Point2, polygon: Point2[]) {
+  const sides = polygon.map((corner, index) =>
+    crossProduct(corner, polygon[(index + 1) % polygon.length], point),
   )
   return sides.every((side) => side >= 0) || sides.every((side) => side <= 0)
 }
 
-function quadTouchesBox(
-  quad: Point2[],
+function polygonTouchesBox(
+  polygon: Point2[],
   left: number,
   right: number,
   top: number,
@@ -213,15 +214,15 @@ function quadTouchesBox(
     { x: right, y: bottom },
     { x: left, y: bottom },
   ]
-  if (quad.some((point) =>
+  if (polygon.some((point) =>
     point.x >= left && point.x <= right && point.y >= top && point.y <= bottom,
   )) return true
-  if (box.some((point) => pointInConvexQuad(point, quad))) return true
-  return quad.some((corner, index) =>
+  if (box.some((point) => pointInConvexPolygon(point, polygon))) return true
+  return polygon.some((corner, index) =>
     box.some((boxCorner, boxIndex) =>
       segmentsIntersect(
         corner,
-        quad[(index + 1) % quad.length],
+        polygon[(index + 1) % polygon.length],
         boxCorner,
         box[(boxIndex + 1) % box.length],
       ),
@@ -297,13 +298,6 @@ function statusColor(status?: string): string {
   if (status === 'confirmed') return CONFIRMED
   if (status === 'proposed') return PROPOSED
   return GRID
-}
-
-function faceCenterLattice(face: MeshFace) {
-  return faceCornersLattice(face).reduce(
-    (sum, point) => add3(sum, { x: point.x / 4, y: point.y / 4, z: point.z / 4 }),
-    { x: 0, y: 0, z: 0 },
-  )
 }
 
 function makeExtrusionPreview(
@@ -383,15 +377,17 @@ function makeExtrusionPreview(
 
 function GlobalAxisGizmo({
   scene,
+  projection,
   face,
   scale,
 }: {
   scene: SceneGeometry
+  projection: VisibleProjection
   face: MeshFace
   scale: number
 }) {
-  const latticeOrigin = faceCenterLattice(face)
-  const origin = projectScenePoint(scene, latticeOrigin)
+  const latticeOrigin = faceVertex(face, 0.5, 0.5)
+  const origin = projection.point(latticeOrigin)
   if (!origin) return null
   const axes = (['a', 'b', 'c'] as AbstractAxis[]).flatMap((axis) => {
     const mappedAxis = scene.axisMapping[axis]
@@ -401,10 +397,7 @@ function GlobalAxisGizmo({
       abstractAxisVector(axis),
       known && mappedAxis[1] === '-' ? -1 : 1,
     )
-    const endpoint = projectScenePoint(
-      scene,
-      add3(latticeOrigin, scale3(local, 0.25)),
-    )
+    const endpoint = projection.point(add3(latticeOrigin, scale3(local, 0.25)))
     if (!endpoint) return []
     const delta = { x: endpoint.x - origin.x, y: endpoint.y - origin.y }
     const projectedLength = Math.hypot(delta.x, delta.y)
@@ -475,15 +468,15 @@ function GlobalAxisGizmo({
 }
 
 function AnchorGizmo({
-  scene,
+  projection,
   face,
   scale,
 }: {
-  scene: SceneGeometry
+  projection: VisibleProjection
   face: MeshFace
   scale: number
 }) {
-  const origin = projectScenePoint(scene, faceCenterLattice(face))
+  const origin = projection.point(faceVertex(face, 0.5, 0.5))
   if (!origin) return null
   // Below 100% zoom the marker shrinks with the scene; above 100% it stops
   // growing so it does not obscure the selected face.
@@ -546,15 +539,15 @@ function AnchorGizmo({
 }
 
 function FaceNormalGizmo({
-  scene,
+  projection,
   face,
   scale,
 }: {
-  scene: SceneGeometry
+  projection: VisibleProjection
   face: MeshFace
   scale: number
 }) {
-  const indicator = faceNormalIndicator(scene, face)
+  const indicator = faceNormalIndicator(projection, face)
   if (!indicator) return null
 
   const end = {
@@ -698,6 +691,10 @@ export function EditorCanvas() {
     () => projectionInfo(renderedScene),
     [renderedScene],
   )
+  const renderedProjection = useMemo(
+    () => createVisibleProjection(renderedScene),
+    [renderedScene],
+  )
 
   const preview = useMemo(() => {
     if (tool !== 'extrude' || selectedEdges.length === 0 || !pointerPoint) {
@@ -716,6 +713,19 @@ export function EditorCanvas() {
   ])
 
   const sceneForRendering = preview?.scene ?? renderedScene
+  const visibleProjection = useMemo(
+    () => preview ? createVisibleProjection(preview.scene) : renderedProjection,
+    [preview, renderedProjection],
+  )
+  const facePolygons = useMemo(() => {
+    const polygons = new Map<string, Point2[]>()
+    if (!visibleProjection) return polygons
+    for (const face of sceneForRendering.faces) {
+      const polygon = visibleProjection.polygon(faceCornersLattice(face))
+      if (polygon) polygons.set(face.id, polygon)
+    }
+    return polygons
+  }, [sceneForRendering.faces, visibleProjection])
   const sceneProjectionInfo = useMemo(
     () => projectionInfo(sceneForRendering),
     [sceneForRendering],
@@ -744,15 +754,15 @@ export function EditorCanvas() {
   }, [orientationDraft, orientationFace, sceneForRendering.axisMapping])
   const orientationPopupAnchor = useMemo(() => {
     if (!orientationFace || !orientationDraft) return undefined
-    const quad = faceQuad(sceneForRendering, orientationFace)
-    if (!quad) return undefined
-    const centerX = quad.reduce((sum, point) => sum + point.x, 0) / quad.length
-    const bottom = Math.max(...quad.map((point) => point.y))
+    const polygon = facePolygons.get(orientationFace.id)
+    if (!polygon) return undefined
+    const centerX = polygon.reduce((sum, point) => sum + point.x, 0) / polygon.length
+    const bottom = Math.max(...polygon.map((point) => point.y))
     return {
       left: view.x + centerX * view.scale,
       top: view.y + bottom * view.scale + 12,
     }
-  }, [orientationDraft, orientationFace, sceneForRendering, view])
+  }, [facePolygons, orientationDraft, orientationFace, view])
   const orientationPopupPosition = useMemo(() => {
     if (!orientationPopupAnchor) return undefined
     return {
@@ -1208,14 +1218,11 @@ export function EditorCanvas() {
     const right = Math.max(selection.start.x, end.x)
     const top = Math.min(selection.start.y, end.y)
     const bottom = Math.max(selection.start.y, end.y)
-    const selectedIds = sceneForRendering.faces
-      .filter((face) => !face.id.startsWith('__preview_'))
-      .filter((face) => {
-        const quad = faceQuad(sceneForRendering, face)
-        if (!quad) return false
-        return quadTouchesBox(quad, left, right, top, bottom)
-      })
-      .map((face) => face.id)
+    const selectedIds = [...facePolygons]
+      .filter(([id, polygon]) =>
+        !id.startsWith('__preview_') && polygonTouchesBox(polygon, left, right, top, bottom),
+      )
+      .map(([id]) => id)
     selectFaces(selectedIds, selection.additive)
     boxSelectionRef.current = undefined
     setBoxSelection(undefined)
@@ -1223,7 +1230,7 @@ export function EditorCanvas() {
     window.setTimeout(() => {
       suppressBoxClickRef.current = false
     }, 0)
-  }, [sceneForRendering, selectFaces, tool, view.scale])
+  }, [facePolygons, selectFaces, tool, view.scale])
 
   const onStageMouseUp = (event: Konva.KonvaEventObject<MouseEvent>) => {
     if (event.evt.button !== 0) return
@@ -1414,8 +1421,8 @@ export function EditorCanvas() {
             const selected = selectedEvidenceIds.includes(face.id)
             const hovered = hoveredEvidenceId === face.id
             const orientationSelected = orientationDraft?.faceId === face.id
-            const quad = faceQuad(sceneForRendering, face)
-            if (!quad) return null
+            const polygon = facePolygons.get(face.id)
+            if (!polygon) return null
             const color = isPreview
               ? PROPOSED
               : hovered
@@ -1426,7 +1433,7 @@ export function EditorCanvas() {
             return (
               <Line
                 key={face.id}
-                points={flattenPoints(quad)}
+                points={flattenPoints(polygon)}
                 closed
                 stroke={color}
                 opacity={isPreview ? 0.72 : 1}
@@ -1465,14 +1472,13 @@ export function EditorCanvas() {
           {visualizationsVisible && visualizations.grid && meshEdges.map(({ key, selection }) => {
             const geometry = selectedEdgeGeometry(renderedScene, selection)
             if (!geometry) return null
-            const start = projectScenePoint(renderedScene, geometry.start)
-            const end = projectScenePoint(renderedScene, geometry.end)
-            if (!start || !end) return null
+            const segment = renderedProjection?.segment(geometry.start, geometry.end)
+            if (!segment) return null
             const active = selectedEdgeKeys.has(key)
             return (
               <Line
                 key={key}
-                points={flattenPoints([start, end])}
+                points={flattenPoints(segment)}
                 stroke={active ? PROPOSED : EDGE}
                 opacity={active ? 1 : tool === 'select' ? 0.42 : 0.2}
                 strokeWidth={(active ? 3 : 1.05) / view.scale}
@@ -1493,16 +1499,15 @@ export function EditorCanvas() {
             orientationFace &&
             orientationArrowEdges.map((edge) => {
               const geometry = orientationEdgeGeometry(orientationFace, edge)
-              const start = projectScenePoint(renderedScene, geometry.start)
-              const end = projectScenePoint(renderedScene, geometry.end)
-              if (!start || !end) return null
+              const segment = visibleProjection?.segment(geometry.start, geometry.end)
+              if (!segment) return null
               const active = orientationDraft?.edge === edge
               const hovered = hoveredOrientationEdge === edge
               const color = active ? PROPOSED : hovered ? CONFIRMED : '#a8b3b9'
               return (
                 <Arrow
                   key={`orientation-edge-${edge}`}
-                  points={flattenPoints([start, end])}
+                  points={flattenPoints(segment)}
                   stroke={color}
                   fill={color}
                   opacity={active ? 1 : 0.86}
@@ -1519,27 +1524,28 @@ export function EditorCanvas() {
                 />
               )
             })}
-          {fullCameraSolved &&
+          {fullCameraSolved && visibleProjection &&
             visualizationsVisible &&
             visualizations.faceNormals &&
             sceneForRendering.faces.map((face) => (
               <FaceNormalGizmo
                 key={`normal-${face.id}`}
-                scene={sceneForRendering}
+                projection={visibleProjection}
                 face={face}
                 scale={view.scale}
               />
             ))}
-          {visualizationsVisible && visualizations.anchorMarker && anchorFace && (
+          {visualizationsVisible && visualizations.anchorMarker && anchorFace && visibleProjection && (
             <AnchorGizmo
-              scene={sceneForRendering}
+              projection={visibleProjection}
               face={anchorFace}
               scale={view.scale}
             />
           )}
-          {visualizationsVisible && visualizations.axisGizmo && anchorFace && (
+          {visualizationsVisible && visualizations.axisGizmo && anchorFace && visibleProjection && (
             <GlobalAxisGizmo
               scene={sceneForRendering}
+              projection={visibleProjection}
               face={anchorFace}
               scale={view.scale}
             />
@@ -1550,10 +1556,7 @@ export function EditorCanvas() {
                 draggedObservation?.id === observation.id
                   ? draggedObservation.point
                   : observation.image
-              const predicted = projectScenePoint(
-                renderedScene,
-                observation.lattice,
-              )
+              const predicted = renderedProjection?.point(observation.lattice)
               if (!predicted || distance(actual, predicted) < 0.1) return null
               return (
                 <Line
@@ -1620,19 +1623,21 @@ export function EditorCanvas() {
             ))}
           {visualizationsVisible && visualizations.calibrationPoints &&
             calibrationCandidates.map((lattice) => {
-              const projected = projectScenePoint(renderedScene, lattice)
-              if (!projected) return null
-              const key = `${lattice.x}:${lattice.y}:${lattice.z}`
               const active =
                 !draggedObservation?.id &&
                 draggedObservation?.lattice.x === lattice.x &&
                 draggedObservation.lattice.y === lattice.y &&
                 draggedObservation.lattice.z === lattice.z
+              const projected = active
+                ? draggedObservation.point
+                : renderedProjection?.point(lattice)
+              if (!projected) return null
+              const key = `${lattice.x}:${lattice.y}:${lattice.z}`
               return (
                 <Circle
                   key={`candidate-${key}`}
-                  x={active ? draggedObservation.point.x : projected.x}
-                  y={active ? draggedObservation.point.y : projected.y}
+                  x={projected.x}
+                  y={projected.y}
                   radius={3.4 / view.scale}
                   fill="rgba(7,16,20,.78)"
                   stroke="#b7c2c8"

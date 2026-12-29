@@ -16,8 +16,10 @@ import {
   chooseEdgeExtrusion,
   computeHomography,
   createEdgeExtrusionFaces,
+  createVisibleProjection,
   cross3,
   defaultAxesForFace,
+  faceCornersLattice,
   faceForLocalNormal,
   faceNormalIndicator,
   faceQuad,
@@ -63,6 +65,74 @@ const cameraMatrix: Matrix3x4 = [
   0, 700, -100, 200,
   0.1, 0.05, 1, 5,
 ]
+
+describe('near-plane clipping', () => {
+  const corners = faceCornersLattice(face)
+  const observations: CalibrationObservation[] = [{
+    id: 'visible-reference',
+    lattice: { x: 1.5, y: 0, z: 0 },
+    image: { x: 0.5, y: 1 },
+    weight: 1,
+  }]
+  const scene: SceneGeometry = {
+    faces: [face],
+    observations,
+    projection: {
+      kind: 'camera',
+      matrix: [-1, 0, 0, 2, 0, 0, 1, 1, 1, 1, 0, -0.5],
+      rmsError: 0,
+      maxError: 0,
+    },
+    axisMapping: { a: 'unknown', b: 'unknown', c: 'unknown' },
+  }
+
+  it.each([1, -2, 1e-10])('clips a crossing face and its edges at camera scale %s', (scale) => {
+    const camera = scene.projection as Extract<SceneGeometry['projection'], { kind: 'camera' }>
+    const scaledScene: SceneGeometry = {
+      ...scene,
+      projection: {
+        ...camera,
+        matrix: camera.matrix.map((value) => value * scale) as Matrix3x4,
+      },
+    }
+    const projection = createVisibleProjection(scaledScene)!
+    const polygon = projection.polygon(corners)!
+    expect(polygon).toHaveLength(5)
+    expectPointClose(polygon[0], { x: 2e6, y: 1e6 })
+    expectPointClose(polygon[1], { x: 1499999, y: 1e6 })
+    expect(polygon.slice(2)).toEqual(corners.slice(1).map(projection.point))
+    expect(projection.segment(corners[0], corners[1])).toEqual([polygon[1], polygon[2]])
+    expect(projection.segment(corners[3], corners[0])).toEqual([polygon[4], polygon[0]])
+    expect(projection.point(corners[0])).toBeUndefined()
+    expect(projection.point({ x: 0.5, y: 0, z: 0 })).toBeUndefined()
+    expect(faceQuad(scaledScene, face)).toBeUndefined()
+  })
+
+  it('hides fully occluded geometry and preserves fully visible geometry', () => {
+    const projection = createVisibleProjection(scene)!
+    const behind = corners.map((point) => ({ ...point, x: point.x - 2 }))
+    const inFront = corners.map((point) => ({ ...point, x: point.x + 1 }))
+    expect(projection.polygon(behind)).toBeUndefined()
+    expect(projection.segment(behind[0], behind[1])).toBeUndefined()
+    expect(projection.polygon(inFront)).toEqual(inFront.map(projection.point))
+  })
+
+  it('clips at the planar homography horizon and skips off-plane geometry', () => {
+    const projection = createVisibleProjection({
+      ...scene,
+      projection: {
+        kind: 'planar',
+        homography: [-1, 0, 2, 0, 0, 1, 1, 1, -0.5],
+        origin: corners[0],
+        uAxis: { x: 1, y: 0, z: 0 },
+        vAxis: { x: 0, y: 1, z: 0 },
+        cornerLattice: corners,
+      },
+    })!
+    expect(projection.polygon(corners)).toEqual(createVisibleProjection(scene)!.polygon(corners))
+    expect(projection.polygon(corners.map((point) => ({ ...point, z: 1 })))).toBeUndefined()
+  })
+})
 
 describe('camera image metrics', () => {
   const projection: Matrix3x4 = [
@@ -354,8 +424,9 @@ describe('global perspective geometry', () => {
       },
       axisMapping: { a: 'unknown', b: 'unknown', c: 'unknown' },
     }
-    const front = faceNormalIndicator(cameraScene, face)!
-    const back = faceNormalIndicator(cameraScene, {
+    const projection = createVisibleProjection(cameraScene)!
+    const front = faceNormalIndicator(projection, face)!
+    const back = faceNormalIndicator(projection, {
       ...face,
       normal: { x: 0, y: 0, z: -1 },
     })!

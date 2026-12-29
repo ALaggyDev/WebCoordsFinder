@@ -691,22 +691,38 @@ export function fitHomography(
   return denormalized.map((value) => value / scale) as Homography
 }
 
-export function projectPoint(h: Homography, point: Point2): Point2 {
-  const denominator = h[6] * point.x + h[7] * point.y + h[8]
+type HomogeneousPoint = Point2 & { w: number }
+
+function homogeneousPlanarPoint(h: Homography, point: Point2): HomogeneousPoint {
   return {
-    x: (h[0] * point.x + h[1] * point.y + h[2]) / denominator,
-    y: (h[3] * point.x + h[4] * point.y + h[5]) / denominator,
+    x: h[0] * point.x + h[1] * point.y + h[2],
+    y: h[3] * point.x + h[4] * point.y + h[5],
+    w: h[6] * point.x + h[7] * point.y + h[8],
   }
 }
 
+function homogeneousCameraPoint(m: Matrix3x4, point: Point3): HomogeneousPoint {
+  const { x, y, z } = point
+  return {
+    x: m[0] * x + m[1] * y + m[2] * z + m[3],
+    y: m[4] * x + m[5] * y + m[6] * z + m[7],
+    w: m[8] * x + m[9] * y + m[10] * z + m[11],
+  }
+}
+
+function divideHomogeneousPoint({ x, y, w }: HomogeneousPoint): Point2 {
+  return { x: x / w, y: y / w }
+}
+
+export function projectPoint(h: Homography, point: Point2): Point2 {
+  return divideHomogeneousPoint(homogeneousPlanarPoint(h, point))
+}
+
 export function projectCamera(matrix: Matrix3x4, point: Point3): Point2 {
-  const vector = [point.x, point.y, point.z, 1]
-  const x = matrix.slice(0, 4).reduce((sum, value, index) => sum + value * vector[index], 0)
-  const y = matrix.slice(4, 8).reduce((sum, value, index) => sum + value * vector[index], 0)
-  const w = matrix.slice(8, 12).reduce((sum, value, index) => sum + value * vector[index], 0)
-  return Math.abs(w) < EPSILON
+  const projected = homogeneousCameraPoint(matrix, point)
+  return Math.abs(projected.w) < EPSILON
     ? { x: Number.NaN, y: Number.NaN }
-    : { x: x / w, y: y / w }
+    : divideHomogeneousPoint(projected)
 }
 
 function projectiveMatrixParity(
@@ -1231,6 +1247,96 @@ export function projectScenePoint(
   return local ? projectPoint(projection.homography, local) : undefined
 }
 
+export interface VisibleProjection {
+  point: (point: Point3) => Point2 | undefined
+  segment: (start: Point3, end: Point3) => [Point2, Point2] | undefined
+  polygon: (corners: Point3[]) => Point2[] | undefined
+}
+
+/** Clips scene geometry against the near plane before dividing by depth. */
+export function createVisibleProjection(
+  scene: SceneGeometry,
+): VisibleProjection | undefined {
+  const { projection } = scene
+  if (!projection) return undefined
+
+  const homogeneous = (point: Point3): HomogeneousPoint | undefined => {
+    if (projection.kind === 'camera') {
+      return homogeneousCameraPoint(projection.matrix, point)
+    }
+    const local = localCoordinatesOnPlane(
+      projection.origin, projection.uAxis, projection.vAxis, point,
+    )
+    return local ? homogeneousPlanarPoint(projection.homography, local) : undefined
+  }
+  const usableDepth = (depth: number | undefined): depth is number =>
+    depth !== undefined && Number.isFinite(depth) && depth !== 0
+  const reference = scene.observations.find(({ lattice }) =>
+    usableDepth(homogeneous(lattice)?.w),
+  )
+  const fallback = projection.kind === 'planar'
+    ? projection.origin
+    : scene.faces.length > 0
+      ? faceVertex(scene.faces[0], 0.5, 0.5)
+      : { x: 0, y: 0, z: 0 }
+  const referenceDepth = homogeneous(reference?.lattice ?? fallback)?.w
+  if (!usableDepth(referenceDepth)) return undefined
+
+  // The fitted matrix can have either sign and arbitrary scale. A measured
+  // image point fixes the forward side and sets a scale-relative near plane.
+  const sign = Math.sign(referenceDepth)
+  const near = Math.max(Number.MIN_VALUE, Math.abs(referenceDepth) * 1e-6)
+  const nearDistance = (point: HomogeneousPoint) => sign * point.w - near
+  const intersect = (from: HomogeneousPoint, to: HomogeneousPoint) => {
+    const amount = (sign * near - from.w) / (to.w - from.w)
+    return {
+      x: from.x + (to.x - from.x) * amount,
+      y: from.y + (to.y - from.y) * amount,
+      w: sign * near,
+    }
+  }
+  const finite = (point: Point2) => Number.isFinite(point.x) && Number.isFinite(point.y)
+
+  return {
+    point: (point) => {
+      const vertex = homogeneous(point)
+      if (!vertex || nearDistance(vertex) < 0) return undefined
+      const projected = divideHomogeneousPoint(vertex)
+      return finite(projected) ? projected : undefined
+    },
+    segment: (start, end) => {
+      const from = homogeneous(start)
+      const to = homogeneous(end)
+      if (!from || !to) return undefined
+      const fromDistance = nearDistance(from)
+      const toDistance = nearDistance(to)
+      if ((fromDistance < 0 && toDistance <= 0) ||
+          (toDistance < 0 && fromDistance <= 0)) return undefined
+      const first = divideHomogeneousPoint(fromDistance < 0 ? intersect(to, from) : from)
+      const last = divideHomogeneousPoint(toDistance < 0 ? intersect(from, to) : to)
+      return finite(first) && finite(last) ? [first, last] : undefined
+    },
+    polygon: (corners) => {
+      const vertices = corners.map(homogeneous)
+      if (!vertices.every((point) => point !== undefined)) return undefined
+      const clipped: Point2[] = []
+      for (let index = 0; index < vertices.length; index += 1) {
+        const current = vertices[index]
+        const previous = vertices[(index + vertices.length - 1) % vertices.length]
+        const currentDistance = nearDistance(current)
+        const previousDistance = nearDistance(previous)
+        if (currentDistance > 0 && previousDistance < 0) {
+          clipped.push(divideHomogeneousPoint(intersect(current, previous)))
+        } else if (currentDistance < 0 && previousDistance > 0) {
+          clipped.push(divideHomogeneousPoint(intersect(previous, current)))
+        }
+        if (currentDistance >= 0) clipped.push(divideHomogeneousPoint(current))
+      }
+      return clipped.length >= 3 && clipped.every(finite) ? clipped : undefined
+    },
+  }
+}
+
 export interface ProjectionInfo {
   resolvedAxes: 0 | 2 | 3
   rmsError: number
@@ -1445,12 +1551,20 @@ export function faceQuad(
   scene: SceneGeometry,
   face: MeshFace,
 ): [Point2, Point2, Point2, Point2] | undefined {
-  const projected = faceCornersLattice(face).map((point) =>
-    projectScenePoint(scene, point),
-  )
-  return projected.every((point): point is Point2 => point !== undefined)
-    ? (projected as [Point2, Point2, Point2, Point2])
-    : undefined
+  return projectVisibleQuad(scene, faceCornersLattice(face))
+}
+
+function projectVisibleQuad(
+  scene: SceneGeometry,
+  [a, b, c, d]: [Point3, Point3, Point3, Point3],
+): [Point2, Point2, Point2, Point2] | undefined {
+  const projection = createVisibleProjection(scene)
+  if (!projection) return undefined
+  const first = projection.point(a)
+  const second = projection.point(b)
+  const third = projection.point(c)
+  const fourth = projection.point(d)
+  return first && second && third && fourth ? [first, second, third, fourth] : undefined
 }
 
 export function flattenPoints(points: Point2[]): number[] {
@@ -2095,21 +2209,16 @@ export interface FaceNormalIndicator {
 }
 
 export function faceNormalIndicator(
-  scene: SceneGeometry,
+  projection: VisibleProjection,
   face: MeshFace,
 ): FaceNormalIndicator | undefined {
-  const center = scale3(
-    faceCornersLattice(face).reduce(
-      (sum, point) => add3(sum, point),
-      { x: 0, y: 0, z: 0 },
-    ),
-    0.25,
-  )
-  const origin = projectScenePoint(scene, center)
+  const center = faceVertex(face, 0.5, 0.5)
+  const origin = projection.point(center)
   if (!origin) return undefined
 
-  const endpoint = projectScenePoint(scene, add3(center, face.normal))
-  if (!endpoint) return undefined
+  const segment = projection.segment(center, add3(center, face.normal))
+  if (!segment) return undefined
+  const endpoint = segment[1]
   const delta = {
     x: endpoint.x - origin.x,
     y: endpoint.y - origin.y,
@@ -2180,11 +2289,7 @@ export function worldAlignedFaceQuad(
   meshFace: MeshFace,
 ): [Point2, Point2, Point2, Point2] | undefined {
   const corners = worldAlignedFaceCorners(scene, meshFace)
-  if (!corners) return undefined
-  const projected = corners.map((point) => projectScenePoint(scene, point))
-  return projected.every((point): point is Point2 => point !== undefined)
-    ? (projected as [Point2, Point2, Point2, Point2])
-    : undefined
+  return corners ? projectVisibleQuad(scene, corners) : undefined
 }
 
 export function faceHasWorldOrientation(
@@ -2254,11 +2359,7 @@ export function directionMatchFaceQuad(
   meshFace: MeshFace,
 ): [Point2, Point2, Point2, Point2] | undefined {
   const corners = directionMatchFaceCorners(scene, meshFace)
-  if (!corners) return undefined
-  const projected = corners.map((point) => projectScenePoint(scene, point))
-  return projected.every((point): point is Point2 => point !== undefined)
-    ? (projected as [Point2, Point2, Point2, Point2])
-    : undefined
+  return corners ? projectVisibleQuad(scene, corners) : undefined
 }
 
 /**
