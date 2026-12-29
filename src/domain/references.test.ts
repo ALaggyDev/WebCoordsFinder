@@ -9,7 +9,7 @@ import {
   blockProfiles,
   referenceTextureForFace,
   statesForFace,
-  variantTransformsForFace,
+  variantsForFace,
 } from './references'
 import type { FaceDirection } from './types'
 
@@ -18,7 +18,7 @@ const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
 describe('bundled reference textures', () => {
   it('provides a valid PNG for every supported profile face', () => {
     for (const profile of blockProfiles) {
-      for (const face of Object.keys(profile.variantTransforms) as FaceDirection[]) {
+      for (const face of Object.keys(profile.referenceTextures) as FaceDirection[]) {
         const source = referenceTextureForFace(profile.id, face)
         expect(source, `${profile.id} ${face}`).toBeDefined()
 
@@ -53,22 +53,24 @@ describe('bundled reference textures', () => {
     expect(new Set(profiles.map((profile) => profile.referenceTextures.up)).size).toBe(16)
   })
 
-  it('declares the exact visible variants for each face family', () => {
-    expect(variantTransformsForFace('dirt', 'up')).toEqual([
-      'identity', 'rotate90', 'rotate180', 'rotate270',
+  it('declares semantic variants for Java and Bedrock faces', () => {
+    expect(variantsForFace('dirt', 'up')).toEqual(['0', '90', '180', '270'])
+    expect(variantsForFace('dirt', 'down')).toEqual(['0', '90', '180', '270'])
+    expect(variantsForFace('dirt', 'down', 'Bedrock')).toEqual([
+      '0', '90', '180', '270',
     ])
-    expect(variantTransformsForFace('dirt', 'down')).toEqual([
-      'identity', 'rotate270', 'rotate180', 'rotate90',
+    expect(variantsForFace('deepslate', 'down')).toEqual([
+      '0', '0-mirror', '180', '180-mirror',
     ])
-    expect(variantTransformsForFace('deepslate', 'down')).toEqual([
-      'identity', 'mirrorX', 'rotate180', 'mirrorXRotate180',
-    ])
-    expect(variantTransformsForFace('deepslate', 'north')).toEqual([
-      'identity', 'mirrorX',
-    ])
+    expect(variantsForFace('deepslate', 'north')).toEqual(['0', '0-mirror'])
     expect(statesForFace('deepslate', 'north')).toBe(2)
-    expect(variantTransformsForFace('netherrack', 'down')).toEqual([
-      'identity', 'rotate90', 'rotate180', 'rotate270',
+    expect(variantsForFace('deepslate', 'north', 'Bedrock')).toEqual([
+      '0', '90', '180', '270',
     ])
+    expect(statesForFace('deepslate', 'north', 'Bedrock')).toBe(4)
+    expect(variantsForFace('netherrack', 'down')).toEqual([
+      '0', '90', '180', '270',
+    ])
+    expect(variantsForFace('dirt', 'east')).toEqual([])
   })
 })

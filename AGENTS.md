@@ -65,7 +65,8 @@ The top navigation has four stages:
    and **Anchor** to choose the block represented by `(0, 0, 0)`.
 2. **Faces** — select one or more mesh faces; assign a bundled block profile,
    adjust per-block grass tint where supported, inspect a perspective-correct
-   crop, and choose a visible variant. The Auto Analyze tab compares eligible
+   crop, and choose a visible semantic variant such as `0`, `90`,
+   `180-mirror`, or `270-mirror`. The Auto Analyze tab compares eligible
    selected faces with the bundled reference texture off the main thread. Its
    confidence threshold controls which suggestions are proposed; they can be
    reviewed, bulk-confirmed, corrected, or cleared.
@@ -83,11 +84,17 @@ The top navigation has four stages:
    `[offsets]` section when offset cracking is enabled, with `*` for unknown Y
    and a `dripstone` marker for clipped horizontal displacement. Native offset
    searches require the CPU backend and may include texture filters to resolve Y.
-4. **Export** — choose the texture algorithm, scan order, optional quarter-turn
-   directions, inclusive bounds, error tolerance, and native CPU/CUDA tile
-   settings. Enable texture and offset cracking independently, review readiness
-   and exact intermediate/final counts, run the browser search, or export
-   / copy the generated configuration.
+4. **Export** — choose the edition with the top-bar **Java / Bedrock** toggle
+   and, for Java, the texture algorithm in the right inspector. Choose the
+   export format (`v1`, `v2 TOML`, or `v2 JSON`), scan order, optional
+   quarter-turn directions, inclusive bounds, error tolerance, and native
+   CPU/CUDA tile settings. Enable texture and offset cracking independently,
+   review readiness and exact intermediate/final counts, run the browser search,
+   or export / copy the generated configuration. The Export / Run dialog keeps
+   shared metrics and runtime times above a **Run in browser** /
+   **Use CoordsFinder** tab bar; the native tab includes the format toggle, game
+   version, and a collapsed-by-default configuration preview textarea. The
+   export format selector is not duplicated in the right inspector.
 
 Projects are autosaved in IndexedDB. The project library supports multiple
 local projects, bundled examples, deletion, and portable `.wcf` project
@@ -209,26 +216,40 @@ interpretation.
 
 ## Evidence, Analysis, and Search Invariants
 
-The generated scanner file uses:
+Persisted face variants are semantic strings, not numeric model indices:
+`0`, `90`, `180`, `270`, and their `-mirror` forms. A variant means mirror the
+reference texture horizontally first, then rotate clockwise while looking at
+the named face from outside. Legacy numeric variants and analysis scores are
+migrated automatically during document normalization using the profile family,
+world face, and old ordering (including inverted bottom-face turns and folded
+side mirror bits). Legacy numeric IDs survive only at the v1 `.conf` and WASM
+boundary.
 
-```text
-x y z | variant
-x y z | variant side
-```
+Generated scanner files:
+
+- Legacy v1 `.conf` uses `x y z | variant` and `x y z | variant side` with
+  numeric Java model values converted from semantic variants. It never accepts
+  the Bedrock algorithm.
+- Schema v2 TOML/JSON use `[[faces]]` with anchor-relative `pos`, namespaced
+  `block`, exact `face`, `turn`, and `mirror`, plus half-open search ranges and
+  explicit rule IDs. `v2-toml` and `v2-json` serialize the same payload.
 
 Preserve these behaviors:
 
-- Only confirmed evidence with a selected variant is searched or exported.
+- Only confirmed evidence with a selected semantic variant is searched or
+  exported.
 - Export coordinates are offsets from the explicitly selected anchor and are
   mapped from the local lattice into the confirmed world basis.
 - Duplicate block coordinates are removed. When a two-state side observation
   and four-state observation collide, the four-state constraint wins.
-- Normal faces use variants `0..3`; folded side evidence uses `0..1` plus the
-  `side` suffix.
+- Java/Sodium folded side evidence uses semantic `0`/`0-mirror`; Bedrock uses
+  four unmirrored turns on supported faces and cannot combine with Java block
+  offsets.
 - Every direct and requested quarter-turn-rotated offset must fit a signed byte
   (`-128..127`), and native CoordsFinder accepts at most 256 filter rows.
-- Bounds are inclusive. The selected search-direction list must be non-empty
-  and contain unique 0°, 90°, 180°, or 270° entries.
+- Web and native bounds are inclusive in the editor; schema v2 converts them to
+  `[start, end + 1)`. The selected search-direction list must be non-empty and
+  contain unique 0°, 90°, 180°, or 270° entries.
 - Unreviewed automatic proposals never enter the filter. Warnings do not block
   a search; validation errors do.
 
@@ -239,10 +260,13 @@ Texture algorithms are chosen directly by the user:
 - Minecraft 1.21.2 and later: `Vanilla-3`
 - Sodium through 4.1: `Sodium-1`
 - Sodium 4.2 through 4.8: `Sodium-2`
+- Bedrock Edition: `Bedrock` (`bedrock/vanilla-v1`, schema v2 only)
 - Sodium 4.9 and later: use the matching Vanilla algorithm
 
 The local web scanner is a freestanding C-to-WASM port of CoordsFinder's
-texture sampling and brute-force loop. `src/workers/search.worker.ts` owns one
+texture sampling and brute-force loop, including texture mode 5 for Bedrock.
+Face filters compile semantic variants with schema-v2 extension semantics
+(`turn`, `mirror`, horizontal face rotation, and up/down heading offsets). `src/workers/search.worker.ts` owns one
 scanner instance and runs short adaptive batches so pause and stop commands
 remain responsive. A pool of independent single-threaded instances caps retained result rows at
 1,000; total match counts remain exact. Active offsets use low-bit X/Z lifting in the same WASM engine, followed by
@@ -262,18 +286,24 @@ This is a React 19 + TypeScript + Vite application:
   handles.
 - `src/components/Inspector.tsx` — geometry orientation, face-labeling and
   review controls, scanner settings, and export entry point.
-- `src/components/ExportRunDialog.tsx` — readiness/estimate UI, native config
+- `src/components/ExportRunDialog.tsx` — tabbed browser/native export workspace,
+  format and game-version controls, readiness/estimate UI, native config
   handoff, and the resumable in-browser search UI.
 - `src/store/editorStore.ts` — Zustand document mutations, selection, undo/redo,
   orientation and evidence state. Frequent search-progress updates intentionally
   bypass the undo history.
 - `src/domain/geometry.ts` — lattice-face geometry, homographies, camera
   fitting, calibration, axis mapping, and extrusion helpers.
+- `src/domain/textureVariants.ts` and `src/domain/exportFormats.ts` — semantic
+  variant parsing, mirror+turn pixel transforms, legacy numeric conversions, and
+  export-format/rule/version metadata.
 - `src/domain/imageAnalysis.ts` and `src/workers/analyze.worker.ts` —
-  perspective unwarping, reference transforms, grass tinting, and normalized
-  gradient-based candidate scoring.
-- `src/domain/references.ts` — curated supported block profiles and mappings to
-  bundled face-correct Minecraft reference PNGs in `public/minecraft`.
+  perspective unwarping, semantic reference transforms, grass tinting, and
+  normalized gradient-based candidate scoring.
+- `src/domain/references.ts` — curated supported block profiles, model families,
+  and mappings to bundled face-correct Minecraft reference PNGs in
+  `public/minecraft`; variant sets are algorithm-aware (Java/Sodium folded sides
+  and Bedrock four-way turns).
 - `src/domain/resourcePacks.ts` and `src/components/ResourcePackPicker.tsx` —
   project-level Vanilla/Programmer's Art selection and local custom Java ZIP
   texture imports. Optional `EditorDocument.resourcePack` embeds supported PNG
@@ -283,8 +313,9 @@ This is a React 19 + TypeScript + Vite application:
   remain independent. Changing packs preserves face variants, analysis, and
   search progress.
   `scripts/bundle-programmer-art.mjs` rebuilds the 35 bundled Mojang overrides.
-- `src/domain/exportConfig.ts` — evidence deduplication, validation, and exact
-  native configuration generation.
+- `src/domain/exportConfig.ts` — evidence deduplication, format-aware
+  validation, legacy v1 generation, and shared schema v2 TOML/JSON payload
+  serialization.
 - `src/domain/webSearch.ts`, `src/workers/search.worker.ts`, and `src/wasm/` —
   browser-search request/checkpoint contracts, worker control, and WASM source.
 - `src/storage/db.ts` — Dexie/IndexedDB project and image persistence.

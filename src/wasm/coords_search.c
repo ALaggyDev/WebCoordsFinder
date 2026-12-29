@@ -21,6 +21,7 @@ enum {
     MODE_VANILLA_3 = 2,
     MODE_SODIUM_1 = 3,
     MODE_SODIUM_2 = 4,
+    MODE_BEDROCK = 5,
     SCAN_ORDER_LINEAR = 0,
     SCAN_ORDER_SPIRAL = 1,
     SCAN_ORDER_REVERSE_SPIRAL = 2,
@@ -229,6 +230,14 @@ static int32_t random_sodium_2(uint64_t seed)
     return (int32_t)(uint32_t)(rotate_left_64(low + high, 17) + low);
 }
 
+static uint32_t random_bedrock(int32_t x, int32_t y, int32_t z)
+{
+    uint32_t seed = ((uint32_t)z * 0x6ebfff5u) ^
+        ((uint32_t)x * 0x2fc20fu) ^ (uint32_t)y;
+    uint32_t mixed = (seed * 0x285b825u + 11u) * seed;
+    return (mixed >> 24) & 3u;
+}
+
 static uint32_t texture_variant(
     int32_t mode,
     int32_t x,
@@ -249,6 +258,8 @@ static uint32_t texture_variant(
         return positive_modulo(
             random_sodium_1(coordinate_random(x, y, z)),
             variants);
+    case MODE_BEDROCK:
+        return random_bedrock(x, y, z) % variants;
     case MODE_SODIUM_2:
     default:
         return positive_modulo(
@@ -414,7 +425,7 @@ int32_t search_configure(
     int32_t direction_count)
 {
     /* Numeric error codes keep the JS/WASM ABI independent of linear memory. */
-    if (mode < MODE_VANILLA_1 || mode > MODE_SODIUM_2) return 1;
+    if (mode < MODE_VANILLA_1 || mode > MODE_BEDROCK) return 1;
     if (scan_order < SCAN_ORDER_LINEAR || scan_order > SCAN_ORDER_REVERSE_SPIRAL) return 7;
     if (x_start > x_end || y_start > y_end || z_start > z_end) return 2;
     if (max_bad_blocks < 0) return 3;

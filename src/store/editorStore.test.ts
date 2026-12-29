@@ -14,7 +14,7 @@ import {
   subtract3,
   worldAlignedFaceQuad,
 } from '../domain/geometry'
-import type { SceneGeometry, WebSearchCheckpoint } from '../domain/types'
+import type { AxisMapping, SceneGeometry, WebSearchCheckpoint } from '../domain/types'
 import {
   createEmptyDocument,
   evidenceWorldCoordinate,
@@ -301,13 +301,13 @@ describe('unit-face geometry', () => {
       useEditorStore.getState().setOrientationEdge('right')
       useEditorStore.getState().setOrientationHorizontalDirection('north')
       useEditorStore.getState().selectFace(base.id, false)
-      useEditorStore.getState().setVariant(base.id, 2)
+      useEditorStore.getState().setVariant(base.id, '180')
       const before = structuredClone(useEditorStore.getState().document)
       useEditorStore.getState().selectEdge({ faceId: base.id, edge: 'top' }, false)
       useEditorStore.getState().extrudeSelectedEdges(pointer)
       const after = useEditorStore.getState().document
       expect(after.evidence.find((entry) => entry.id === base.id)).toMatchObject({
-        selectedVariant: 2,
+        selectedVariant: '180',
         reviewStatus: 'confirmed',
       })
       if (pointer.y === 300) {
@@ -455,7 +455,7 @@ describe('unit-face geometry', () => {
     useEditorStore.setState({ document })
     const selectedId = planeIds[0]
     useEditorStore.getState().selectFace(selectedId, false)
-    useEditorStore.getState().setVariant(selectedId, 2)
+    useEditorStore.getState().setVariant(selectedId, '180')
     const historyBeforeFlip = useEditorStore.getState().past.length
 
     useEditorStore.getState().flipSelectedFaces()
@@ -640,7 +640,7 @@ describe('unit-face geometry', () => {
     useEditorStore.getState().selectFace(first.id, false)
     useEditorStore.getState().selectFace(second.id, true)
     const selectedId = useEditorStore.getState().selectedEvidenceIds[0]
-    useEditorStore.getState().setVariant(selectedId, 2)
+    useEditorStore.getState().setVariant(selectedId, '180')
     const historyBeforeOrientation = useEditorStore.getState().past.length
 
     useEditorStore.getState().startUpOrientation()
@@ -772,7 +772,7 @@ describe('unit-face geometry', () => {
     const face = state.document.scene.faces[0]
     state.selectFace(face.id, false)
     state.setBlockForSelection('dirt')
-    state.setVariant(face.id, 2)
+    state.setVariant(face.id, '180')
     const historyBefore = useEditorStore.getState().past.length
 
     useEditorStore.getState().startHorizontalOrientation()
@@ -789,7 +789,7 @@ describe('unit-face geometry', () => {
     expect(useEditorStore.getState().document.scanner.directions).toEqual([0])
     expect(useEditorStore.getState().document.evidence[0]).toMatchObject({
       blockId: 'dirt',
-      selectedVariant: 2,
+      selectedVariant: '180',
       reviewStatus: 'confirmed',
     })
     expect(useEditorStore.getState().past).toHaveLength(historyBefore + 1)
@@ -837,7 +837,7 @@ describe('unit-face geometry', () => {
       localNormal: face.normal,
       blockId: 'deepslate',
       stateCount: 4,
-      selectedVariant: 2,
+      selectedVariant: '180',
       reviewStatus: 'confirmed',
       blockSettings: {},
     }]
@@ -1025,5 +1025,113 @@ describe('block-specific evidence settings', () => {
     expect(useEditorStore.getState().document.evidence[0].blockSettings).toEqual({
       grassTint: { temperature: 0.35, downfall: 0.7 },
     })
+  })
+})
+
+describe('semantic variant migration and algorithm changes', () => {
+  function legacyDocument(
+    entries: Array<Record<string, unknown>>,
+    mapping: AxisMapping = { a: 'x+', b: 'z-', c: 'y+' },
+  ) {
+    const document = createTestDocument()
+    document.scene.axisMapping = mapping
+    document.scanner.compassResolved = mapping.b !== 'unknown'
+    document.anchorFaceId = document.scene.faces[0].id
+    document.evidence = entries.map((entry, index) => ({
+      id: `legacy-${index}`,
+      faceId: document.scene.faces[0].id,
+      latticeCoordinate: { x: index, y: 0, z: 0 },
+      localNormal: { x: 0, y: 0, z: 1 },
+      blockId: 'dirt',
+      stateCount: 4,
+      reviewStatus: 'confirmed',
+      ...entry,
+    })) as never
+    return document
+  }
+
+  it('migrates legacy numeric variants and analysis scores by face and profile', () => {
+    const document = legacyDocument([
+      { blockId: 'dirt', localNormal: { x: 0, y: 0, z: 1 }, selectedVariant: 1 },
+      { blockId: 'dirt', localNormal: { x: 0, y: 0, z: -1 }, stateCount: 4, selectedVariant: 1 },
+      {
+        blockId: 'deepslate', localNormal: { x: 0, y: 0, z: 1 }, selectedVariant: 3,
+        scores: [{ variant: 3, score: 0.9 }, { variant: 1, score: 0.2 }],
+        confidence: 0.7, reviewStatus: 'proposed',
+      },
+      {
+        blockId: 'deepslate', localNormal: { x: 1, y: 0, z: 0 }, stateCount: 2,
+        selectedVariant: 1,
+      },
+      { blockId: 'netherrack', localNormal: { x: 0, y: 0, z: 1 }, selectedVariant: 2 },
+    ])
+    const normalized = normalizeEditorDocument(document)
+    expect(normalized.evidence.map((entry) => entry.selectedVariant)).toEqual([
+      '90', '270', '180-mirror', '0-mirror', '180',
+    ])
+    expect(normalized.evidence[2].scores).toEqual([
+      { variant: '180-mirror', score: 0.9 },
+      { variant: '0-mirror', score: 0.2 },
+    ])
+    expect(normalized.evidence[2].confidence).toBe(0.7)
+    expect(normalized.evidence[2].reviewStatus).toBe('proposed')
+    expect(normalized.evidence[3].stateCount).toBe(2)
+  })
+
+  it('clears ambiguous legacy variants instead of guessing on unresolved faces', () => {
+    const document = legacyDocument(
+      [{
+        blockId: 'dirt', localNormal: { x: 0, y: 1, z: 0 }, selectedVariant: 1,
+        scores: [{ variant: 1, score: 0.9 }], confidence: 0.8,
+        reviewStatus: 'proposed',
+      }],
+      { a: 'x+', b: 'unknown', c: 'unknown' },
+    )
+    const normalized = normalizeEditorDocument(document)
+    expect(normalized.evidence[0]).toMatchObject({
+      selectedVariant: undefined,
+      scores: undefined,
+      confidence: undefined,
+      reviewStatus: 'unlabeled',
+    })
+  })
+
+  it('recomputes state counts and drops incompatible variants when switching editions', () => {
+    const document = createTestDocument()
+    const remainingFace = document.scene.faces[0]
+    document.scene.axisMapping = { a: 'x+', b: 'z-', c: 'y+' }
+    document.scanner.compassResolved = true
+    document.anchorFaceId = remainingFace.id
+    document.evidence = [
+      {
+        id: 'side', faceId: remainingFace.id, latticeCoordinate: { x: 0, y: 0, z: 0 },
+        localNormal: { x: 1, y: 0, z: 0 }, blockId: 'stone', stateCount: 2,
+        selectedVariant: '0-mirror', reviewStatus: 'confirmed',
+      },
+      {
+        id: 'top', faceId: remainingFace.id, latticeCoordinate: { x: 1, y: 0, z: 0 },
+        localNormal: { x: 0, y: 0, z: 1 }, blockId: 'dirt', stateCount: 4,
+        selectedVariant: '90', reviewStatus: 'confirmed',
+        scores: [{ variant: '90', score: 0.9 }], confidence: 0.5,
+      },
+    ]
+    useEditorStore.setState({ document, past: [], future: [] })
+    useEditorStore.getState().updateScanner({ textureAlgorithm: 'Bedrock' })
+
+    const switched = useEditorStore.getState().document
+    expect(switched.scanner.gameVersion).toBe('26.71')
+    expect(switched.evidence.find((entry) => entry.id === 'side')).toMatchObject({
+      stateCount: 4, selectedVariant: undefined, reviewStatus: 'unlabeled',
+    })
+    expect(switched.evidence.find((entry) => entry.id === 'top')).toMatchObject({
+      stateCount: 4, selectedVariant: '90', reviewStatus: 'confirmed',
+      scores: undefined, confidence: undefined,
+    })
+
+    useEditorStore.getState().updateScanner({ gameVersion: 'custom' })
+    useEditorStore.getState().updateScanner({ textureAlgorithm: 'Vanilla-3' })
+    const restored = useEditorStore.getState().document
+    expect(restored.scanner.gameVersion).toBe('custom')
+    expect(restored.evidence.find((entry) => entry.id === 'side')?.stateCount).toBe(2)
   })
 })

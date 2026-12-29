@@ -37,10 +37,22 @@ import {
   canonicalMappingFromWorldUp,
   rotateAxisMappingHorizontal,
 } from '../domain/geometry'
-import { sharedStatesForFaces } from '../domain/references'
+import {
+  blockProfileMap,
+  sharedStatesForFaces,
+  variantsForFace,
+} from '../domain/references'
+import {
+  defaultGameVersionForAlgorithm,
+} from '../domain/exportFormats'
+import {
+  isTextureVariant,
+  semanticVariantFromLegacy,
+} from '../domain/textureVariants'
 import {
   defaultGrassTintSettings,
   searchDirections,
+  textureAlgorithms,
   worldAxisLabels,
 } from '../domain/types'
 import type {
@@ -61,6 +73,8 @@ import type {
   ScannerSettings,
   SearchDirection,
   SelectedEdge,
+  TextureAlgorithm,
+  TextureVariant,
   WebSearchCheckpoint,
   WorldAxisLabel,
 } from '../domain/types'
@@ -131,6 +145,9 @@ function createDefaultScanner(): ScannerSettings {
     textureEnabled: true,
     offsetsEnabled: true,
     textureAlgorithm: 'Vanilla-3',
+    javaTextureAlgorithm: 'Vanilla-3',
+    exportFormat: 'v2-toml',
+    gameVersion: '1.21.11',
     scanOrder: 'spiral',
     directions: [0],
     compassResolved: false,
@@ -293,6 +310,73 @@ function isValidCommittedProjection(input: unknown): boolean {
   )
 }
 
+function migrateEvidenceVariants(document: EditorDocument): void {
+  const algorithm = document.scanner.textureAlgorithm
+  const migrateValue = (
+    evidence: FaceEvidence,
+    faces: FaceDirection[],
+    value: unknown,
+  ): TextureVariant | undefined => {
+    if (typeof value === 'number') {
+      const profile = blockProfileMap.get(evidence.blockId)
+      if (!profile) return undefined
+      const mapped = faces
+        .map((face) => semanticVariantFromLegacy(profile.modelFamily, face, value))
+        .filter((variant): variant is TextureVariant => variant !== undefined)
+      if (mapped.length === 0) return undefined
+      const unique = new Set(mapped)
+      return unique.size === 1 ? mapped[0] : undefined
+    }
+    return isTextureVariant(value) ? value : undefined
+  }
+  document.evidence.forEach((entry) => {
+    const faces = possibleFacesForLocalNormal(
+      document.scene.axisMapping,
+      entry.localNormal,
+      sceneLatticeParity(document.scene),
+    )
+    const legacySelected = entry.selectedVariant as unknown
+    const selected = migrateValue(entry, faces, legacySelected)
+    if (legacySelected !== undefined && selected === undefined) {
+      entry.selectedVariant = undefined
+      entry.reviewStatus = 'unlabeled'
+    } else if (selected !== undefined) {
+      entry.selectedVariant = selected
+    }
+    if (Array.isArray(entry.scores)) {
+      let valid = true
+      const migrated = entry.scores.map((score) => {
+        const variant = migrateValue(entry, faces, score.variant)
+        if (!variant) valid = false
+        return variant ? { variant, score: score.score } : undefined
+      })
+      if (valid) {
+        entry.scores = migrated as CandidateScore[]
+      } else {
+        entry.scores = undefined
+        entry.confidence = undefined
+        if (entry.reviewStatus !== 'confirmed') {
+          entry.selectedVariant = undefined
+          entry.reviewStatus = 'unlabeled'
+        }
+      }
+    }
+    entry.stateCount =
+      sharedStatesForFaces(entry.blockId, faces, algorithm) ?? entry.stateCount
+    if (
+      entry.selectedVariant !== undefined &&
+      !faces.some((face) =>
+        variantsForFace(entry.blockId, face, algorithm).includes(entry.selectedVariant!),
+      )
+    ) {
+      entry.selectedVariant = undefined
+      entry.reviewStatus = 'unlabeled'
+      entry.scores = undefined
+      entry.confidence = undefined
+    }
+  })
+}
+
 export function normalizeEditorDocument(input: unknown): EditorDocument {
   const candidate = input as Record<string, unknown>
   const scanner = candidate.scanner as Record<string, unknown> | undefined
@@ -363,6 +447,27 @@ export function normalizeEditorDocument(input: unknown): EditorDocument {
     offsetBounds?: Partial<ScannerSettings['bounds']>
   }
   const legacyOffsets = migratedScanner.textureEnabled === undefined && crackMode === 'block-offsets'
+  const migratedAlgorithm =
+    (migratedScanner as unknown as { textureAlgorithm?: TextureAlgorithm })
+      .textureAlgorithm ?? defaults.textureAlgorithm
+  const migratedExportFormat = (
+    migratedScanner as unknown as { exportFormat?: unknown }
+  ).exportFormat
+  const exportFormat = ['v1', 'v2-toml', 'v2-json'].includes(
+    migratedExportFormat as string,
+  )
+    ? (migratedExportFormat as ScannerSettings['exportFormat'])
+    : defaults.exportFormat
+  const migratedJavaAlgorithm = (
+    migratedScanner as unknown as { javaTextureAlgorithm?: unknown }
+  ).javaTextureAlgorithm
+  const javaTextureAlgorithm =
+    textureAlgorithms.includes(migratedJavaAlgorithm as TextureAlgorithm) &&
+    migratedJavaAlgorithm !== 'Bedrock'
+      ? (migratedJavaAlgorithm as TextureAlgorithm)
+      : migratedAlgorithm !== 'Bedrock'
+        ? migratedAlgorithm
+        : defaults.javaTextureAlgorithm
   // Current-format fields default independently so existing project bundles
   // remain usable without interpreting superseded scanner settings.
   normalized.scanner = {
@@ -370,11 +475,18 @@ export function normalizeEditorDocument(input: unknown): EditorDocument {
     ...migratedScanner,
     textureEnabled: migratedScanner.textureEnabled ?? !legacyOffsets,
     offsetsEnabled: migratedScanner.offsetsEnabled ?? legacyOffsets,
+    javaTextureAlgorithm,
+    exportFormat,
+    gameVersion: typeof migratedScanner.gameVersion === 'string' &&
+      migratedScanner.gameVersion.trim()
+      ? migratedScanner.gameVersion
+      : defaultGameVersionForAlgorithm(migratedAlgorithm),
     bounds: { ...defaults.bounds, ...normalized.scanner.bounds,
       ...(legacyOffsets ? offsetBounds : {}) },
     cpuTileSize: { ...defaults.cpuTileSize, ...normalized.scanner.cpuTileSize },
     gpuTileSize: { ...defaults.gpuTileSize, ...normalized.scanner.gpuTileSize },
   }
+  migrateEvidenceVariants(normalized)
   const parity = sceneLatticeParity(normalized.scene)
   const mappingWasComplete = (['a', 'b', 'c'] as const).every(
     (axis) => normalized.scene.axisMapping[axis] !== 'unknown',
@@ -482,7 +594,11 @@ function evidenceStateCount(
 ): 2 | 4 | undefined {
   // A partial axis mapping may represent several world faces; evidence remains
   // editable only when those possibilities agree on two- versus four-state.
-  return sharedStatesForFaces(evidence.blockId, evidenceFaces(document, evidence))
+  return sharedStatesForFaces(
+    evidence.blockId,
+    evidenceFaces(document, evidence),
+    document.scanner.textureAlgorithm,
+  )
 }
 
 function createDefaultEvidence(document: EditorDocument, face: MeshFace): FaceEvidence {
@@ -497,7 +613,12 @@ function createDefaultEvidence(document: EditorDocument, face: MeshFace): FaceEv
     latticeCoordinate: blockCoordinateForFace(face),
     localNormal: face.normal,
     blockId: 'deepslate',
-    stateCount: sharedStatesForFaces('deepslate', faces) ?? 4,
+    stateCount:
+      sharedStatesForFaces(
+        'deepslate',
+        faces,
+        document.scanner.textureAlgorithm,
+      ) ?? 4,
     reviewStatus: 'unlabeled',
     blockSettings: {},
   }
@@ -516,8 +637,11 @@ function createInheritedEvidence(
   evidence.blockId = source.blockId
   evidence.blockSettings = structuredClone(source.blockSettings ?? {})
   evidence.stateCount =
-    sharedStatesForFaces(source.blockId, evidenceFaces(document, evidence)) ??
-    evidence.stateCount
+    sharedStatesForFaces(
+      source.blockId,
+      evidenceFaces(document, evidence),
+      document.scanner.textureAlgorithm,
+    ) ?? evidence.stateCount
   return evidence
 }
 
@@ -617,7 +741,7 @@ interface EditorState {
   updateBlockSettingsForSelection: (patch: Partial<BlockSettings>) => void
   setAnimationTick: (blockId: string, tick: number) => void
   setResourcePack: (pack: ResourcePackSettings) => void
-  setVariant: (evidenceId: string, variant: number) => void
+  setVariant: (evidenceId: string, variant: TextureVariant) => void
   setEvidenceStatus: (
     evidenceIds: string[],
     status: 'confirmed' | 'unlabeled',
@@ -1459,7 +1583,11 @@ export const useEditorStore = create<EditorState>((set) => ({
           state.selectedEvidenceIds.includes(entry.id),
         )
         const states = selected.map((entry) =>
-          sharedStatesForFaces(blockId, evidenceFaces(document, entry)),
+          sharedStatesForFaces(
+            blockId,
+            evidenceFaces(document, entry),
+            document.scanner.textureAlgorithm,
+          ),
         )
         selected.forEach((entry, index) => {
           if (states[index] === undefined) return
@@ -1674,7 +1802,50 @@ export const useEditorStore = create<EditorState>((set) => ({
   updateScanner: (patch) =>
     set((state) =>
       mutateDocument(state, (document) => {
+        const previousAlgorithm = document.scanner.textureAlgorithm
+        if (
+          patch.textureAlgorithm !== undefined &&
+          patch.textureAlgorithm !== 'Bedrock'
+        ) {
+          document.scanner.javaTextureAlgorithm = patch.textureAlgorithm
+        }
         document.scanner = { ...document.scanner, ...patch }
+        if (
+          patch.textureAlgorithm !== undefined &&
+          patch.textureAlgorithm !== previousAlgorithm
+        ) {
+          const previousVersion = defaultGameVersionForAlgorithm(previousAlgorithm)
+          if (
+            patch.gameVersion === undefined &&
+            (!document.scanner.gameVersion ||
+              document.scanner.gameVersion === previousVersion)
+          ) {
+            document.scanner.gameVersion = defaultGameVersionForAlgorithm(
+              patch.textureAlgorithm,
+            )
+          }
+          document.evidence.forEach((entry) => {
+            entry.stateCount = evidenceStateCount(document, entry) ?? 4
+            entry.scores = undefined
+            entry.confidence = undefined
+            const valid =
+              entry.selectedVariant !== undefined &&
+              evidenceFaces(document, entry).some((face) =>
+                variantsForFace(
+                  entry.blockId,
+                  face,
+                  patch.textureAlgorithm!,
+                ).includes(entry.selectedVariant!),
+              )
+            if (!valid) {
+              entry.selectedVariant = undefined
+              entry.reviewStatus = 'unlabeled'
+            } else if (entry.reviewStatus === 'proposed') {
+              entry.selectedVariant = undefined
+              entry.reviewStatus = 'unlabeled'
+            }
+          })
+        }
         if (patch.confidenceThreshold !== undefined) syncUnconfirmedProposals(document)
       }),
     ),

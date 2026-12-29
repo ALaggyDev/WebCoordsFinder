@@ -1,8 +1,11 @@
 import type {
   BlockProfile,
-  CandidateTransform,
   FaceDirection,
+  TextureAlgorithm,
+  TextureModelFamily,
+  TextureVariant,
 } from './types'
+import { variantsForModelFamily } from './textureVariants'
 
 // Reference paths mirror the checked-in Minecraft asset tree. Profiles name
 // concrete face textures explicitly so analysis never guesses model lookups.
@@ -10,41 +13,6 @@ const textureRoot = '/minecraft/textures/block'
 
 function texture(name: string): string {
   return `${textureRoot}/${name}.png`
-}
-
-const quarterTurnTransforms: CandidateTransform[] = [
-  'identity',
-  'rotate90',
-  'rotate180',
-  'rotate270',
-]
-const mirroredTransforms: CandidateTransform[] = [
-  'identity',
-  'mirrorX',
-  'rotate180',
-  'mirrorXRotate180',
-]
-const mirroredSideTransforms: CandidateTransform[] = ['identity', 'mirrorX']
-
-const ordinaryQuarterTurnVariants: BlockProfile['variantTransforms'] = {
-  up: quarterTurnTransforms,
-  down: ['identity', 'rotate270', 'rotate180', 'rotate90'],
-}
-const mirroredCubeVariants: BlockProfile['variantTransforms'] = {
-  up: mirroredTransforms,
-  down: mirroredTransforms,
-  north: mirroredSideTransforms,
-  south: mirroredSideTransforms,
-  east: mirroredSideTransforms,
-  west: mirroredSideTransforms,
-}
-const netherrackVariants: BlockProfile['variantTransforms'] = {
-  up: quarterTurnTransforms,
-  down: quarterTurnTransforms,
-  north: quarterTurnTransforms,
-  south: quarterTurnTransforms,
-  east: quarterTurnTransforms,
-  west: quarterTurnTransforms,
 }
 
 function cubeTexture(name: string): Record<FaceDirection, string> {
@@ -69,15 +37,30 @@ function topAndBottomTextures(
   }
 }
 
-const baseProfiles: BlockProfile[] = [
+interface ProfileSeed {
+  id: string
+  label: string
+  family: string
+  accent: string
+  referenceTextures: Partial<Record<FaceDirection, string>>
+  modelFamily: TextureModelFamily
+  notes: string
+  settings?: BlockProfile['settings']
+}
+
+const mirroredCubeNotes = 'Mirrored model variants; side faces fold to two visible states on Java and Sodium.'
+const ordinaryNotes = 'Four top/bottom model rotations.'
+const bedrockIsotropicNotes = 'Four unmirrored coordinate rotations under Bedrock.'
+
+const baseProfiles: BlockProfile[] = ([
   {
     id: 'stone',
     label: 'Stone',
     family: 'Cave',
     accent: '#9aa3a7',
     referenceTextures: cubeTexture('stone'),
-    variantTransforms: mirroredCubeVariants,
-    notes: 'Mirrored model variants; side faces fold to two visible states.',
+    modelFamily: 'mirrored-cube',
+    notes: mirroredCubeNotes,
   },
   {
     id: 'deepslate',
@@ -91,7 +74,7 @@ const baseProfiles: BlockProfile[] = [
       east: texture('deepslate'),
       west: texture('deepslate'),
     },
-    variantTransforms: mirroredCubeVariants,
+    modelFamily: 'mirrored-cube',
     notes: 'Axis-aware mirrored model variants.',
   },
   {
@@ -100,8 +83,8 @@ const baseProfiles: BlockProfile[] = [
     family: 'Cave',
     accent: '#5a6265',
     referenceTextures: cubeTexture('bedrock'),
-    variantTransforms: mirroredCubeVariants,
-    notes: 'Mirrored model variants; side faces fold to two states.',
+    modelFamily: 'mirrored-cube',
+    notes: mirroredCubeNotes,
   },
   {
     id: 'sculk',
@@ -109,8 +92,8 @@ const baseProfiles: BlockProfile[] = [
     family: 'Deep dark',
     accent: '#0d5660',
     referenceTextures: cubeTexture('sculk'),
-    variantTransforms: mirroredCubeVariants,
-    notes: 'Mirrored model variants; side faces fold to two visible states.',
+    modelFamily: 'mirrored-cube',
+    notes: mirroredCubeNotes,
   },
   {
     id: 'netherrack',
@@ -118,8 +101,8 @@ const baseProfiles: BlockProfile[] = [
     family: 'Nether',
     accent: '#703a35',
     referenceTextures: cubeTexture('netherrack'),
-    variantTransforms: netherrackVariants,
-    notes: 'Correlated 16-model rotations across all six faces. Requires config v2.',
+    modelFamily: 'netherrack',
+    notes: 'Java correlated 16-model rotations across all six faces; Bedrock uses four ordinary rotations.',
   },
   {
     id: 'dirt',
@@ -127,8 +110,8 @@ const baseProfiles: BlockProfile[] = [
     family: 'Terrain',
     accent: '#896449',
     referenceTextures: topAndBottomTextures('dirt'),
-    variantTransforms: ordinaryQuarterTurnVariants,
-    notes: 'Four top/bottom model rotations.',
+    modelFamily: 'quarter-turn',
+    notes: `${ordinaryNotes} ${bedrockIsotropicNotes}`,
   },
   {
     id: 'rooted_dirt',
@@ -136,8 +119,8 @@ const baseProfiles: BlockProfile[] = [
     family: 'Terrain',
     accent: '#896449',
     referenceTextures: topAndBottomTextures('rooted_dirt'),
-    variantTransforms: ordinaryQuarterTurnVariants,
-    notes: 'Four top/bottom model rotations.',
+    modelFamily: 'quarter-turn',
+    notes: `${ordinaryNotes} ${bedrockIsotropicNotes}`,
   },
   {
     id: 'lily_pad',
@@ -145,7 +128,7 @@ const baseProfiles: BlockProfile[] = [
     family: 'Plants',
     accent: '#4f8b43',
     referenceTextures: topAndBottomTextures('lily_pad'),
-    variantTransforms: ordinaryQuarterTurnVariants,
+    modelFamily: 'quarter-turn',
     notes: 'Four rotations of the flat top/bottom model.',
     settings: { grassTint: true },
   },
@@ -155,7 +138,7 @@ const baseProfiles: BlockProfile[] = [
     family: 'Terrain',
     accent: '#6da95b',
     referenceTextures: topAndBottomTextures('grass_block_top', 'dirt'),
-    variantTransforms: ordinaryQuarterTurnVariants,
+    modelFamily: 'quarter-turn',
     notes: 'Non-snowy top and bottom faces only.',
     settings: { grassTint: true },
   },
@@ -165,7 +148,7 @@ const baseProfiles: BlockProfile[] = [
     family: 'Terrain',
     accent: '#987653',
     referenceTextures: topAndBottomTextures('dirt_path_top', 'dirt'),
-    variantTransforms: ordinaryQuarterTurnVariants,
+    modelFamily: 'quarter-turn',
     notes: 'Top and bottom faces only.',
   },
   {
@@ -174,7 +157,7 @@ const baseProfiles: BlockProfile[] = [
     family: 'Terrain',
     accent: '#76604a',
     referenceTextures: topAndBottomTextures('podzol_top', 'dirt'),
-    variantTransforms: ordinaryQuarterTurnVariants,
+    modelFamily: 'quarter-turn',
     notes: 'Top and bottom faces only.',
   },
   {
@@ -183,7 +166,7 @@ const baseProfiles: BlockProfile[] = [
     family: 'Terrain',
     accent: '#8e788d',
     referenceTextures: topAndBottomTextures('mycelium_top', 'dirt'),
-    variantTransforms: ordinaryQuarterTurnVariants,
+    modelFamily: 'quarter-turn',
     notes: 'Top and bottom faces only.',
   },
   {
@@ -192,7 +175,7 @@ const baseProfiles: BlockProfile[] = [
     family: 'Sediment',
     accent: '#d8cc91',
     referenceTextures: topAndBottomTextures('sand'),
-    variantTransforms: ordinaryQuarterTurnVariants,
+    modelFamily: 'quarter-turn',
     notes: 'Top and bottom faces only.',
   },
   {
@@ -201,10 +184,10 @@ const baseProfiles: BlockProfile[] = [
     family: 'Sediment',
     accent: '#b96f43',
     referenceTextures: topAndBottomTextures('red_sand'),
-    variantTransforms: ordinaryQuarterTurnVariants,
+    modelFamily: 'quarter-turn',
     notes: 'Top and bottom faces only.',
   },
-]
+] satisfies ProfileSeed[]).map((profile) => ({ ...profile }))
 
 const concretePowderColors = [
   { id: 'white', label: 'White', accent: '#dedfd9' },
@@ -233,8 +216,8 @@ const concretePowderProfiles: BlockProfile[] = concretePowderColors.map((color) 
     family: 'Built',
     accent: color.accent,
     referenceTextures: topAndBottomTextures(blockId),
-    variantTransforms: ordinaryQuarterTurnVariants,
-    notes: 'Four top/bottom model rotations.',
+    modelFamily: 'quarter-turn',
+    notes: `${ordinaryNotes} ${bedrockIsotropicNotes}`,
   }
 })
 
@@ -245,18 +228,34 @@ export const blockProfiles: BlockProfile[] = [
 
 export const blockProfileMap = new Map(blockProfiles.map((profile) => [profile.id, profile]))
 
-export function statesForFace(blockId: string, face: FaceDirection): 2 | 4 | undefined {
-  const count = variantTransformsForFace(blockId, face).length
+export function variantsForFace(
+  blockId: string,
+  face: FaceDirection | undefined,
+  algorithm: TextureAlgorithm = 'Vanilla-3',
+): TextureVariant[] {
+  if (!face) return []
+  const profile = blockProfileMap.get(blockId)
+  if (!profile?.referenceTextures[face]) return []
+  return variantsForModelFamily(profile.modelFamily, face, algorithm)
+}
+
+export function statesForFace(
+  blockId: string,
+  face: FaceDirection,
+  algorithm: TextureAlgorithm = 'Vanilla-3',
+): 2 | 4 | undefined {
+  const count = variantsForFace(blockId, face, algorithm).length
   return count === 2 || count === 4 ? count : undefined
 }
 
 export function sharedStatesForFaces(
   blockId: string,
   faces: FaceDirection[],
+  algorithm: TextureAlgorithm = 'Vanilla-3',
 ): 2 | 4 | undefined {
   // Partial compass mappings may leave several world faces possible. Batch
   // editing is safe only when every completion has the same state cardinality.
-  const states = faces.map((face) => statesForFace(blockId, face))
+  const states = faces.map((face) => statesForFace(blockId, face, algorithm))
   if (
     states.length === 0 ||
     states.some((state) => state === undefined) ||
@@ -274,20 +273,16 @@ export function referenceTextureForFace(
   return blockProfileMap.get(blockId)?.referenceTextures[face]
 }
 
-export function variantTransformsForFace(
-  blockId: string,
-  face: FaceDirection | undefined,
-): CandidateTransform[] {
-  if (!face) return []
-  return blockProfileMap.get(blockId)?.variantTransforms[face] ?? []
-}
-
-export function sharedVariantTransformsForFaces(
+export function sharedVariantsForFaces(
   blockId: string,
   faces: FaceDirection[],
-): CandidateTransform[] | undefined {
-  const variants = faces.map((face) => variantTransformsForFace(blockId, face))
-  if (variants.length === 0 || variants.some((entry) => entry.length === 0)) {
+  algorithm: TextureAlgorithm = 'Vanilla-3',
+): TextureVariant[] | undefined {
+  const variants = faces.map((face) => variantsForFace(blockId, face, algorithm))
+  if (
+    variants.length === 0 ||
+    variants.some((entry) => entry.length === 0)
+  ) {
     return undefined
   }
   const serialized = variants.map((entry) => entry.join(':'))

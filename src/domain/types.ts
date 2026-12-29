@@ -36,8 +36,18 @@ export const textureAlgorithms = [
   'Vanilla-3',
   'Sodium-1',
   'Sodium-2',
+  'Bedrock',
 ] as const
 export type TextureAlgorithm = (typeof textureAlgorithms)[number]
+export const exportFormats = ['v1', 'v2-toml', 'v2-json'] as const
+export type ExportFormat = (typeof exportFormats)[number]
+export const textureVariantTurns = [0, 90, 180, 270] as const
+export type TextureVariantTurn = (typeof textureVariantTurns)[number]
+/** Semantic face rotation: mirror horizontally first, then rotate clockwise. */
+export type TextureVariant =
+  | `${TextureVariantTurn}`
+  | `${TextureVariantTurn}-mirror`
+export type TextureModelFamily = 'mirrored-cube' | 'quarter-turn' | 'netherrack'
 export const scanOrders = ['linear', 'spiral', 'reverse-spiral'] as const
 export type ScanOrder = (typeof scanOrders)[number]
 export const searchDirections = [0, 90, 180, 270] as const
@@ -46,14 +56,6 @@ export type SearchDirection = (typeof searchDirections)[number]
 export type ReviewStatus = 'unlabeled' | 'proposed' | 'confirmed'
 export type EditorStep = 'grid' | 'faces' | 'offsets' | 'export'
 export type EditorTool = 'select' | 'anchor' | 'plane' | 'orient' | 'extrude'
-
-export type CandidateTransform =
-  | 'identity'
-  | 'rotate90'
-  | 'rotate180'
-  | 'rotate270'
-  | 'mirrorX'
-  | 'mirrorXRotate180'
 
 export interface ImageAsset {
   key: string
@@ -164,7 +166,7 @@ export interface OrientationDraft {
 }
 
 export interface CandidateScore {
-  variant: number
+  variant: TextureVariant
   score: number
 }
 
@@ -176,7 +178,7 @@ export interface FaceEvidence {
   localNormal: Point3
   blockId: string
   stateCount: 2 | 4
-  selectedVariant?: number
+  selectedVariant?: TextureVariant
   reviewStatus: ReviewStatus
   scores?: CandidateScore[]
   confidence?: number
@@ -237,7 +239,7 @@ export type PersistedWebSearchPhase =
   | 'error'
 
 export interface WebSearchCheckpoint {
-  engineVersion: 2 | 3 | 4 | 5 | 6 | 7
+  engineVersion: 2 | 3 | 4 | 5 | 6 | 7 | 8
   // BigInt counters use decimal strings because projects are JSON-serialized.
   requestKey: string
   phase: PersistedWebSearchPhase
@@ -260,6 +262,11 @@ export interface ScannerSettings {
   textureEnabled: boolean
   offsetsEnabled: boolean
   textureAlgorithm: TextureAlgorithm
+  /** Last Java/Sodium algorithm, restored when toggling back from Bedrock. */
+  javaTextureAlgorithm: TextureAlgorithm
+  exportFormat: ExportFormat
+  /** Schema-v2 `game.game_version`; edits survive algorithm changes. */
+  gameVersion: string
   scanOrder: ScanOrder
   directions: SearchDirection[]
   compassResolved: boolean
@@ -336,7 +343,7 @@ export interface BlockProfile {
   family: string
   accent: string
   referenceTextures: Partial<Record<FaceDirection, string>>
-  variantTransforms: Partial<Record<FaceDirection, CandidateTransform[]>>
+  modelFamily: TextureModelFamily
   notes: string
   // Profiles opt into their own controls, keeping this extensible for future
   // settings such as the deepslate axis.

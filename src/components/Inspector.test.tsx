@@ -287,8 +287,8 @@ describe('face inspector batch selection', () => {
 
     const document = structuredClone(useEditorStore.getState().document)
     document.evidence[1].blockId = 'dirt'
-    document.evidence.forEach((entry, variant) => {
-      entry.selectedVariant = variant
+    document.evidence.forEach((entry) => {
+      entry.selectedVariant = '0'
       entry.reviewStatus = 'confirmed'
     })
     useEditorStore.setState({ document, step: 'faces', faceTab: 'selection' })
@@ -371,9 +371,9 @@ describe('face inspector batch selection', () => {
     const [unlabeledId, proposedId] = useEditorStore.getState().selectedEvidenceIds
     const document = structuredClone(useEditorStore.getState().document)
     const proposed = document.evidence.find((entry) => entry.id === proposedId)!
-    proposed.selectedVariant = 1
+    proposed.selectedVariant = '0-mirror'
     proposed.reviewStatus = 'proposed'
-    proposed.scores = [{ variant: 1, score: 0.9 }]
+    proposed.scores = [{ variant: '0-mirror', score: 0.9 }]
     proposed.confidence = 0.2
     useEditorStore.setState({ document, step: 'faces', faceTab: 'selection' })
     const onAutoFill = vi.fn()
@@ -520,12 +520,12 @@ describe('Auto Analyze queue', () => {
     useEditorStore.getState().applyAnalysisResults([
       {
         evidenceId: lowConfidenceId,
-        scores: [{ variant: 0, score: 0.8 }, { variant: 1, score: 0.75 }],
+        scores: [{ variant: '0', score: 0.8 }, { variant: '0-mirror', score: 0.75 }],
         confidence: 0.05,
       },
       {
         evidenceId: highConfidenceId,
-        scores: [{ variant: 2, score: 0.95 }, { variant: 1, score: 0.7 }],
+        scores: [{ variant: '180', score: 0.95 }, { variant: '0-mirror', score: 0.7 }],
         confidence: 0.25,
       },
     ])
@@ -569,7 +569,7 @@ describe('Auto Analyze queue', () => {
     expect(useEditorStore.getState().hoveredEvidenceId).toBe(highConfidenceId)
     expect(screen.getByLabelText('Hovered face preview')).toBeInTheDocument()
     expect(screen.getByText('Unwarped face')).toBeInTheDocument()
-    expect(screen.getAllByText('Variant 2')).toHaveLength(2)
+    expect(screen.getAllByText('Variant 180')).toHaveLength(2)
     fireEvent.mouseEnter(queueRows[1])
     expect(useEditorStore.getState().hoveredEvidenceId).toBe(lowConfidenceId)
     expect(screen.getByLabelText('Hovered face preview')).toBeInTheDocument()
@@ -592,14 +592,14 @@ describe('Auto Analyze queue', () => {
       (entry) => entry.id === highConfidenceId,
     )
     expect(unconfirmed?.reviewStatus).toBe('proposed')
-    expect(unconfirmed?.selectedVariant).toBe(2)
+    expect(unconfirmed?.selectedVariant).toBe('180')
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm face 0, 0, 0' }))
     const acceptedBestMatch = useEditorStore.getState().document.evidence.find(
       (entry) => entry.id === lowConfidenceId,
     )
     expect(acceptedBestMatch?.reviewStatus).toBe('confirmed')
-    expect(acceptedBestMatch?.selectedVariant).toBe(0)
+    expect(acceptedBestMatch?.selectedVariant).toBe('0')
     fireEvent.click(screen.getByRole('button', { name: 'Unconfirm face 0, 0, 0' }))
     expect(
       useEditorStore.getState().document.evidence.find(
@@ -619,5 +619,35 @@ describe('Auto Analyze queue', () => {
         (entry) => entry.id === unanalyzedId,
       )?.scores,
     ).toBeUndefined()
+  })
+})
+
+describe('texture edition settings', () => {
+  it('does not render an algorithm picker in the faces workspace', () => {
+    const document = createTestDocument()
+    useEditorStore.setState({ document, step: 'faces', faceTab: 'selection' })
+    render(<Inspector busy={false} onAutoFill={vi.fn()} />)
+    expect(screen.queryByLabelText('Texture algorithm')).not.toBeInTheDocument()
+  })
+
+  it('keeps export format out of the right inspector and limits Java algorithms', () => {
+    const document = createTestDocument()
+    useEditorStore.setState({ document, step: 'export' })
+    const view = render(<Inspector busy={false} onAutoFill={vi.fn()} />)
+    expect(screen.queryByLabelText('Export format')).not.toBeInTheDocument()
+    const select = screen.getByLabelText('Texture algorithm')
+    expect(within(select).getByRole('option', { name: 'Vanilla-3' })).toBeInTheDocument()
+    expect(within(select).getByRole('option', { name: 'Bedrock' })).toBeDisabled()
+    view.unmount()
+
+    const bedrock = createTestDocument()
+    bedrock.scanner.textureAlgorithm = 'Bedrock'
+    useEditorStore.setState({ document: bedrock, step: 'export' })
+    const bedrockView = render(<Inspector busy={false} onAutoFill={vi.fn()} />)
+    const bedrockSelect = screen.getByLabelText('Texture algorithm')
+    expect(bedrockSelect).toBeDisabled()
+    expect(bedrockSelect).toHaveValue('Bedrock')
+    expect(within(bedrockSelect).getByRole('option', { name: 'Vanilla-3' })).toBeDisabled()
+    bedrockView.unmount()
   })
 })

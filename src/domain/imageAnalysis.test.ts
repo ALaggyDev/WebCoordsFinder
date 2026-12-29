@@ -7,6 +7,7 @@ import {
   scoreNormalizedGradientCandidates,
   transformPixels,
 } from './imageAnalysis'
+import type { TextureVariant } from './types'
 
 describe('grass colormap lookup', () => {
   it('multiplies custom texture colors per channel without changing alpha', () => {
@@ -44,25 +45,21 @@ describe('worker analysis scoring parity', () => {
       reference[index + 2] = (pixel * 3 + 31) % 256
       reference[index + 3] = 255
     }
-    const transforms = [
-      'identity',
-      'rotate90',
-      'rotate180',
-      'rotate270',
-    ] as const
-    const legacyScores = transforms.map((transform) =>
+    const variants: TextureVariant[] = ['0', '90', '180', '270']
+    const legacyScores = variants.map((variant) =>
       normalizedGradientScore(
         sample,
-        transformPixels(reference, size, transform),
+        transformPixels(reference, size, variant),
         size,
       ),
     )
-    const optimizedReferences = transforms.map((transform) =>
-      normalizedGradientVector(
-        transformPixels(reference, size, transform),
+    const optimizedReferences = variants.map((variant) => ({
+      variant,
+      vector: normalizedGradientVector(
+        transformPixels(reference, size, variant),
         size,
       ),
-    )
+    }))
 
     const fourState = scoreNormalizedGradientCandidates(
       normalizedGradientVector(sample, size),
@@ -70,7 +67,7 @@ describe('worker analysis scoring parity', () => {
     )
     expect(fourState.scores).toEqual(
       legacyScores
-        .map((score, variant) => ({ score, variant }))
+        .map((score, index) => ({ score, variant: variants[index] }))
         .sort((left, right) => right.score - left.score),
     )
 
@@ -79,11 +76,26 @@ describe('worker analysis scoring parity', () => {
       optimizedReferences.slice(0, 2),
     )
     expect(twoState.scores).toHaveLength(2)
-    expect(twoState.scores.find((entry) => entry.variant === 0)?.score).toBe(
+    expect(twoState.scores.find((entry) => entry.variant === '0')?.score).toBe(
       legacyScores[0],
     )
-    expect(twoState.scores.find((entry) => entry.variant === 1)?.score).toBe(
+    expect(twoState.scores.find((entry) => entry.variant === '90')?.score).toBe(
       legacyScores[1],
     )
+  })
+
+  it('mirrors before rotating for semantic variants', () => {
+    const size = 4
+    const reference = new Uint8ClampedArray(size * size * 4)
+    for (let index = 0; index < size * size; index += 1) {
+      reference[index * 4] = index
+      reference[index * 4 + 3] = 255
+    }
+    const sample = transformPixels(reference, size, '0')
+    // 180-mirror is equivalent to a vertical flip: output row 0 samples row 3.
+    const flipped = transformPixels(reference, size, '180-mirror')
+    expect(flipped[0]).toBe(12)
+    expect(flipped[3 * size * 4]).toBe(0)
+    expect(transformPixels(sample, size, '0-mirror')[0]).toBe(3)
   })
 })

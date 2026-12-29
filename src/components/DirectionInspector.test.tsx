@@ -25,10 +25,10 @@ class AnalysisWorker {
       type: 'result',
       requestId: request.requestId,
       results: [{ evidenceId: request.jobs[0].evidenceId, confidence, scores: [
-        { variant: 1, score: 0.9 }, { variant: 0, score: 0.2 },
-        { variant: 2, score: 0.1 }, { variant: 3, score: 0.05 },
+        { variant: '90', score: 0.9 }, { variant: '0', score: 0.2 },
+        { variant: '180', score: 0.1 }, { variant: '270', score: 0.05 },
       ] }],
-    } } as MessageEvent<AutoAnalyzeResponse>)
+    } } as unknown as MessageEvent<AutoAnalyzeResponse>)
   }
 }
 
@@ -79,7 +79,7 @@ describe('texture compass matching', () => {
     render(<TextureDirectionPanel />)
     const worker = await analyze()
     const request = worker.postMessage.mock.calls[0][0]
-    expect(request.jobs[0].transforms).toEqual(['identity', 'rotate90', 'rotate180', 'rotate270'])
+    expect(request.jobs[0].variants).toEqual(['0', '90', '180', '270'])
     act(() => worker.respond(confidence))
     expect(useEditorStore.getState().document.scanner).toMatchObject({
       compassResolved: true, compassSource: 'texture', textureDirection: 90,

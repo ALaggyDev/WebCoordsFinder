@@ -34,7 +34,7 @@ function searchableDocument(): EditorDocument {
     localNormal: anchor.normal,
     blockId: 'stone',
     stateCount: 2,
-    selectedVariant: 1,
+    selectedVariant: '0-mirror',
     reviewStatus: 'confirmed',
   }
   document.anchorFaceId = anchor.id
@@ -202,8 +202,9 @@ describe('web search configuration', () => {
       ...document.evidence[0],
       id: 'top',
       latticeCoordinate: { x: 1, y: 0, z: 0 },
+      localNormal: { x: 0, y: -1, z: 0 },
       stateCount: 4,
-      selectedVariant: 2,
+      selectedVariant: '180',
     })
 
     expect(createWebSearchRequest(document).constraintsByDirection[0].map((entry) =>
@@ -228,6 +229,23 @@ describe('web search configuration', () => {
     expect(request.forcedErrorsByDirection).toEqual([0])
   })
 
+  it('maps Bedrock texture mode and semantic turns to the WASM scanner', () => {
+    const document = searchableDocument()
+    document.scanner.textureAlgorithm = 'Bedrock'
+    document.evidence = [{
+      ...document.evidence[0],
+      blockId: 'dirt',
+      stateCount: 4,
+      selectedVariant: '90',
+      localNormal: { x: 0, y: -1, z: 0 },
+    }]
+    const request = createWebSearchRequest(document)
+    expect(request.mode).toBe(5)
+    expect(request.constraintsByDirection).toEqual([[
+      { x: 0, y: 0, z: 0, acceptedIndices: 0b0010 },
+    ]])
+  })
+
   it('maps reverse spiral to its WASM scan order', () => {
     const document = searchableDocument()
     document.scanner.scanOrder = 'reverse-spiral'
@@ -241,7 +259,7 @@ describe('web search configuration', () => {
       ...document.evidence[0],
       blockId: 'dirt',
       stateCount: 4,
-      selectedVariant: 0,
+      selectedVariant: '0',
       localNormal: { x: 0, y: 1, z: 0 },
     }]
     document.scanner.directions = [90]
@@ -255,9 +273,9 @@ describe('web search configuration', () => {
     const base = document.evidence[0]
     document.scanner.textureAlgorithm = 'Vanilla-3'
     document.evidence = [
-      { ...base, id: 'rack-up', blockId: 'netherrack', stateCount: 4, selectedVariant: 1, localNormal: { x: 0, y: -1, z: 0 } },
-      { ...base, id: 'rack-north', blockId: 'netherrack', stateCount: 4, selectedVariant: 3, localNormal: { x: 0, y: 0, z: 1 } },
-      { ...base, id: 'rack-east', blockId: 'netherrack', stateCount: 4, selectedVariant: 2, localNormal: { x: 1, y: 0, z: 0 } },
+      { ...base, id: 'rack-up', blockId: 'netherrack', stateCount: 4, selectedVariant: '90', localNormal: { x: 0, y: -1, z: 0 } },
+      { ...base, id: 'rack-north', blockId: 'netherrack', stateCount: 4, selectedVariant: '270', localNormal: { x: 0, y: 0, z: 1 } },
+      { ...base, id: 'rack-east', blockId: 'netherrack', stateCount: 4, selectedVariant: '180', localNormal: { x: 1, y: 0, z: 0 } },
     ]
 
     expect(createWebSearchRequest(document).constraintsByDirection).toEqual([[
@@ -370,7 +388,7 @@ describe('checked-in web search WASM', () => {
       )
 
     for (const scanOrder of [0, 1, 2]) {
-      for (let mode = 0; mode < 5; mode += 1) {
+      for (let mode = 0; mode < 6; mode += 1) {
         const monolithicInstance = await WebAssembly.instantiate(binary)
         const monolithic = monolithicInstance.instance.exports as TestSearchExports
         configure(monolithic, mode, scanOrder)
@@ -719,6 +737,38 @@ describe('checked-in web search WASM', () => {
       )
       expect(matches).toEqual(expectedMatches)
     })
+  })
+
+  it('matches native Bedrock reference vectors including wrapping edge coordinates', async () => {
+    const binary = await readFile('src/wasm/coords_search.wasm')
+    const vectors = [
+      [0, 0, 0, 0],
+      [1, 2, 3, 1],
+      [-1, -2, -3, 1],
+      [353, -60, -53, 2],
+      [-29_999_984, -64, 29_999_983, 0],
+      [29_999_999, 319, -29_999_999, 3],
+      [-538, 67, -575, 1],
+      [17, -4, -31, 1],
+      [-2_147_483_648, -2_147_483_648, -2_147_483_648, 0],
+      [2_147_483_647, 2_147_483_647, 2_147_483_647, 2],
+      [2_147_483_647, -2_147_483_648, -1, 1],
+      [-2_147_483_648, 2_147_483_647, 1, 1],
+    ] as const
+    for (const [x, y, z, rawRotation] of vectors) {
+      const { instance } = await WebAssembly.instantiate(binary)
+      const module = instance.exports as TestSearchExports
+      expect(module.search_configure(5, 0, x, x, y, y, z, z, 0, 1, 1)).toBe(0)
+      setDirection(module, 0, 0, [{
+        x: 0, y: 0, z: 0,
+        acceptedIndices: 1 << rawRotation,
+      }])
+      expect(module.search_scan_batch(1, 1)).toBe(1)
+      expect(module.search_get_match_count()).toBe(1n)
+      expect(module.search_get_result_x(0)).toBe(x)
+      expect(module.search_get_result_y(0)).toBe(y)
+      expect(module.search_get_result_z(0)).toBe(z)
+    }
   })
 
   it('samples native Vanilla-3 16-model indices for netherrack masks', async () => {

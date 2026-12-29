@@ -10,7 +10,7 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { generateCoordsFinderConfig } from '../domain/exportConfig'
+import { generateExportConfig } from '../domain/exportConfig'
 import {
   createWebSearchCheckpoint,
   createWebSearchRequest,
@@ -48,7 +48,7 @@ function documentWithSavedSearch() {
     localNormal: anchor.normal,
     blockId: 'stone',
     stateCount: 2,
-    selectedVariant: 0,
+    selectedVariant: '0',
     reviewStatus: 'confirmed',
   }
   document.anchorFaceId = anchor.id
@@ -123,6 +123,7 @@ describe('Export / Run workspace', () => {
     expect(dialog.getByText('Y range').parentElement).toHaveTextContent('Any')
     expect(dialog.queryByText('Runtime comparison')).not.toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Run web search' })).toBeEnabled()
+    fireEvent.click(dialog.getByRole('tab', { name: /Use CoordsFinder/ }))
     expect(dialog.getByRole('button', { name: 'Download config' })).toBeEnabled()
   })
 
@@ -134,9 +135,10 @@ describe('Export / Run workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export / Run' }))
     const dialog = within(screen.getByRole('dialog'))
     expect(dialog.getByText('Texture constraints').parentElement).toHaveTextContent('Off')
+    fireEvent.click(dialog.getByRole('tab', { name: /Use CoordsFinder/ }))
     expect(dialog.getByRole('button', { name: 'Download config' })).toBeEnabled()
-    expect(generateCoordsFinderConfig(document)).toContain('[offsets]')
-    expect(generateCoordsFinderConfig(document)).not.toContain('[filter]')
+    expect(generateExportConfig(document, 'v1')).toContain('[offsets]')
+    expect(generateExportConfig(document, 'v1')).not.toContain('[filter]')
   })
 
   it('keeps proposal warnings and separates intermediate from final combined matches', () => {
@@ -181,6 +183,7 @@ describe('Export / Run workspace', () => {
     expect(dialog.getByText('Block offsets').parentElement).toHaveTextContent('2')
     expect(dialog.queryByText('Runtime comparison')).not.toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Run web search' })).toBeDisabled()
+    fireEvent.click(dialog.getByRole('tab', { name: /Use CoordsFinder/ }))
     expect(dialog.getByRole('button', { name: 'Download config' })).toBeDisabled()
   })
 
@@ -293,6 +296,9 @@ describe('Export / Run workspace', () => {
     expect(screen.getByRole('dialog', { name: 'Export or Run Search' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run web search' })).toBeDisabled()
     expect(screen.getByRole('alert')).toHaveTextContent(/Confirm a texture face or add an active block offset/)
+    fireEvent.click(screen.getByRole('tab', { name: /Use CoordsFinder/ }))
+    expect(screen.queryByLabelText('Configuration preview')).not.toBeInTheDocument()
+    expect(screen.queryByText('Preview configuration')).not.toBeInTheDocument()
   })
 
   it('closes from the dialog close button', () => {
@@ -364,10 +370,11 @@ describe('Export / Run workspace', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Export / Run' }))
+    fireEvent.click(screen.getByRole('tab', { name: /Use CoordsFinder/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
 
     expect(writeText).toHaveBeenCalledWith(
-      generateCoordsFinderConfig(document),
+      generateExportConfig(document, document.scanner.exportFormat),
     )
     await waitFor(() =>
       expect(
@@ -397,13 +404,14 @@ describe('Export / Run workspace', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Export / Run' }))
+    fireEvent.click(screen.getByRole('tab', { name: /Use CoordsFinder/ }))
     fireEvent.click(
       screen.getByRole('button', { name: 'Download config' }),
     )
 
     expect(click).toHaveBeenCalledOnce()
     expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe(
-      'Nether ceiling.conf',
+      'Nether ceiling.toml',
     )
   })
 
@@ -460,3 +468,114 @@ describe('Export / Run workspace', () => {
     ).toBeInTheDocument()
   })
 })
+
+  it('renders browser and native targets as tabs in one panel with the preview collapsed', () => {
+    const document = documentWithSavedSearch()
+    useEditorStore.setState({ document, step: 'export' })
+    render(<Inspector busy={false} onAutoFill={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Export / Run' }))
+    const dialog = within(screen.getByRole('dialog'))
+
+    expect(dialog.getByRole('tab', { name: /Run in browser/ })).toHaveAttribute(
+      'aria-selected', 'true',
+    )
+    expect(dialog.getByRole('tab', { name: /Use CoordsFinder/ })).toHaveAttribute(
+      'aria-selected', 'false',
+    )
+    expect(dialog.getByRole('tabpanel')).toHaveAttribute('id', 'export-panel-browser')
+    expect(dialog.getByText('Texture constraints')).toBeInTheDocument()
+    expect(dialog.queryByRole('button', { name: 'Download config' })).not.toBeInTheDocument()
+
+    fireEvent.click(dialog.getByRole('tab', { name: /Use CoordsFinder/ }))
+    expect(dialog.getByRole('tabpanel')).toHaveAttribute('id', 'export-panel-native')
+    expect(dialog.getByRole('button', { name: 'Download config' })).toBeInTheDocument()
+    // Shared metrics and runtime comparison stay visible above the tab bar.
+    expect(dialog.getByText('Texture constraints')).toBeInTheDocument()
+    expect(dialog.getByText('Runtime comparison')).toBeInTheDocument()
+    expect(dialog.getByText('CoordsFinder CPU')).toBeInTheDocument()
+    const preview = dialog.getByText('Preview configuration').closest('details')!
+    expect(preview).not.toHaveAttribute('open')
+    const previewText = dialog.getByLabelText('Configuration preview')
+    expect(previewText.tagName).toBe('TEXTAREA')
+    expect(previewText).toHaveAttribute('readonly')
+    expect((previewText as HTMLTextAreaElement).value).toContain('schema = 2')
+    expect(dialog.getByRole('group', { name: 'Export format' })).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'v2 TOML' })).toHaveAttribute(
+      'aria-pressed', 'true',
+    )
+    expect(dialog.getByRole('button', { name: 'v2 JSON' })).toHaveAttribute(
+      'aria-pressed', 'false',
+    )
+    expect(dialog.getByLabelText('Game version')).toHaveValue('1.21.11')
+  })
+
+  it('switches export format and game version live and downloads the matching extension', () => {
+    const document = documentWithSavedSearch()
+    useEditorStore.setState({ document, step: 'export' })
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined)
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:config'),
+      revokeObjectURL: vi.fn(),
+    })
+    render(<Inspector busy={false} onAutoFill={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Export / Run' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('tab', { name: /Use CoordsFinder/ }))
+
+    fireEvent.click(dialog.getByRole('button', { name: 'v2 JSON' }))
+    expect(useEditorStore.getState().document.scanner.exportFormat).toBe('v2-json')
+    expect(dialog.getByRole('button', { name: 'v2 JSON' })).toHaveAttribute(
+      'aria-pressed', 'true',
+    )
+    expect((dialog.getByLabelText('Configuration preview') as HTMLTextAreaElement).value)
+      .toContain('"schema": 2')
+    fireEvent.change(dialog.getByLabelText('Game version'), {
+      target: { value: '1.21.4' },
+    })
+    expect((dialog.getByLabelText('Configuration preview') as HTMLTextAreaElement).value)
+      .toContain('"game_version": "1.21.4"')
+    fireEvent.click(dialog.getByRole('button', { name: 'Download config' }))
+    expect((click.mock.instances.at(-1) as HTMLAnchorElement).download).toBe(
+      'Test project.json',
+    )
+
+    fireEvent.click(dialog.getByRole('button', { name: 'v1' }))
+    expect(dialog.getByRole('button', { name: 'v1' })).toHaveAttribute(
+      'aria-pressed', 'true',
+    )
+    expect(dialog.getByLabelText('Game version')).toBeDisabled()
+    expect((dialog.getByLabelText('Configuration preview') as HTMLTextAreaElement).value)
+      .toContain('xRange = (0, 9)')
+    expect(dialog.getByLabelText('Configuration preview')).toHaveAttribute('wrap', 'off')
+    fireEvent.click(dialog.getByRole('button', { name: 'Download config' }))
+    expect((click.mock.instances.at(-1) as HTMLAnchorElement).download).toBe(
+      'Test project.conf',
+    )
+  })
+
+  it('previews Bedrock schema v2 exports from Bedrock evidence', () => {
+    const document = documentWithSavedSearch()
+    document.evidence = [{
+      ...document.evidence[0],
+      blockId: 'dirt',
+      localNormal: { x: 0, y: -1, z: 0 },
+      stateCount: 4,
+      selectedVariant: '90',
+      reviewStatus: 'confirmed',
+    }]
+    document.scanner.textureAlgorithm = 'Bedrock'
+    document.scanner.gameVersion = '26.71'
+    document.scanner.exportFormat = 'v2-toml'
+    useEditorStore.setState({ document, step: 'export' })
+    render(<Inspector busy={false} onAutoFill={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Export / Run' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('tab', { name: /Use CoordsFinder/ }))
+    const previewText = (dialog.getByLabelText('Configuration preview') as HTMLTextAreaElement).value
+    expect(previewText).toContain('edition = "bedrock"')
+    expect(previewText).toContain('texture_rule = "bedrock/vanilla-v1"')
+    expect(previewText).toContain('turn = 90')
+    expect(previewText).toContain('mirror = false')
+  })

@@ -1,6 +1,6 @@
 // Top-bar tests protect the distinction between opening a new image and opening
 // the local project library.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEmptyDocument, useEditorStore } from '../store/editorStore'
 import { TopBar } from './TopBar'
@@ -56,6 +56,57 @@ describe('top bar project actions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Faces/ }))
     expect(useEditorStore.getState().step).toBe('faces')
+  })
+
+  it('toggles Java and Bedrock editions from the top bar', () => {
+    const document = createEmptyDocument()
+    document.scanner.textureAlgorithm = 'Sodium-2'
+    document.scanner.javaTextureAlgorithm = 'Sodium-2'
+    document.scanner.gameVersion = '1.19.3'
+    useEditorStore.setState({ document, step: 'grid' })
+    render(
+      <TopBar
+        activeProjectId="project-a"
+        projects={projects}
+        onOpenImage={vi.fn()}
+        onOpenProjects={vi.fn()}
+      />,
+    )
+    const group = screen.getByRole('group', { name: 'Java / Bedrock' })
+    const java = within(group).getByRole('button', { name: 'Java' })
+    const bedrock = within(group).getByRole('button', { name: 'Bedrock' })
+    expect(java).toHaveAttribute('aria-pressed', 'true')
+    expect(bedrock).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(bedrock)
+    expect(useEditorStore.getState().document.scanner).toMatchObject({
+      textureAlgorithm: 'Bedrock',
+      javaTextureAlgorithm: 'Sodium-2',
+      gameVersion: '26.71',
+    })
+    expect(bedrock).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(java)
+    expect(useEditorStore.getState().document.scanner).toMatchObject({
+      textureAlgorithm: 'Sodium-2',
+      javaTextureAlgorithm: 'Sodium-2',
+      gameVersion: '1.19.3',
+    })
+    expect(java).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('disables the edition toggle without an active project', () => {
+    render(
+      <TopBar
+        activeProjectId={null}
+        projects={[]}
+        onOpenImage={vi.fn()}
+        onOpenProjects={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('group', { name: 'Java / Bedrock' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Java' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Bedrock' })).toBeDisabled()
   })
 
   it('opens an image from the former privacy-badge position', () => {

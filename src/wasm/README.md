@@ -2,7 +2,10 @@
 
 `coords_search.c` is one freestanding WASM engine for texture-only, offset-only,
 and combined searches. Java overflow, seed generation, and texture model
-sampling remain compatible with native CoordsFinder's reference vectors.
+sampling remain compatible with native CoordsFinder's reference vectors,
+including Bedrock mode 5 (`Bedrock` texture rotations). Face evidence uses
+semantic variants (`90`, `180-mirror`, ...) compiled with schema-v2 turn/mirror
+and heading semantics; legacy numeric IDs exist only inside the engine masks.
 
 Texture-only searches use the configured linear, spiral, or reverse-spiral
 traversal. Active offsets enable an exact low-bit X/Z lifting traversal instead.
@@ -36,7 +39,7 @@ is not a count of evaluated coordinates or a linear estimate of time remaining.
 
 Each worker owns its own instance. The coordinator retains the global first
 1,000 final matches by traversal ordinal while counts remain exact. Checkpoints
-use decimal strings for all 64-bit counters, and engine version 7 invalidates
+use decimal strings for all 64-bit counters, and engine version 8 invalidates
 older search checkpoints. Project schema remains 1.
 
 Build in WSL with Clang:

@@ -35,12 +35,12 @@ npm run build
 - Local-first screenshot analysis: images and projects stay in the browser's IndexedDB and are never uploaded.
 - Perspective-aware 3D mesh editor: draw a base grid, extrude connected faces, calibrate a shared camera view, and pan or zoom to inspect evidence.
 - Explicit world orientation and anchor controls for reliable X/Y/Z offsets.
-- Manual and batch face labeling with perspective-correct crops, bundled vanilla reference textures, and grass-tint controls for supported blocks.
-- Manual block-offset alignment with bundled decoration models, discrete XZ/XYZ offsets, and undoable placement. Requires a 3D camera and parity-consistent compass mapping; guessed cardinal directions are accepted. Measurements are saved in `.wcf` projects but are not yet used by the scanners.
+- Manual and batch face labeling with perspective-correct crops, bundled vanilla reference textures, semantic variants such as `90` and `180-mirror`, and grass-tint controls for supported blocks.
+- Manual block-offset alignment with bundled decoration models, discrete XZ/XYZ offsets, and undoable placement. Requires a 3D camera and parity-consistent compass mapping; guessed cardinal directions are accepted. Measurements are saved in `.wcf` projects and used by the browser and native scanners.
 - Reviewable automatic variant proposals, scored in a background worker; only confirmed evidence is used for searching or export.
-- Search configuration for Vanilla and Sodium texture algorithms, inclusive bounds, quarter-turn directions, error tolerance, and scanner tile settings.
+- Search configuration for Vanilla, Sodium, and Bedrock Edition texture algorithms, inclusive bounds, quarter-turn directions, error tolerance, and scanner tile settings.
 - Run a compatible parallel CoordsFinder search locally in a WebAssembly worker pool, with pause, stop, exact shard checkpoints, and resumable results.
-- Download or copy an exact `coordsfinder.conf` for the native CoordsFinder CPU/CUDA scanner.
+- Choose legacy v1 `.conf` or schema v2 TOML/JSON export formats matching the current CoordsFinder schema; download or copy the exact configuration for the native CPU/CUDA scanner.
 - Manage multiple local projects, import/export portable `.wcf` bundles, and start from bundled example projects.
 - Installable offline PWA with bundled reference textures and scanner assets.
 

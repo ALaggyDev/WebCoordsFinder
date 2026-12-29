@@ -5814,3 +5814,57 @@ button:disabled {
 .orientation-methods button:focus-visible,
 .orientation-method-panel button:focus-visible,
 .direction-texture-picker summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+
+/* Game edition toggle in the top bar, immediately before color controls. */
+.edition-toggle {
+  height: 32px;
+  margin: 0 4px;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--panel-deep);
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+}
+
+.edition-toggle button {
+  height: 26px;
+  padding: 0 9px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.edition-toggle button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.edition-toggle button[aria-pressed='true'] {
+  color: #fff;
+  background: rgb(var(--accent-rgb) / 0.2);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.45);
+}
+
+.edition-toggle button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.edition-toggle button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+@media (max-width: 1120px) {
+  .edition-toggle button {
+    padding-inline: 7px;
+    font-size: 10px;
+  }
+}

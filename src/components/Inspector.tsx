@@ -31,10 +31,6 @@ import {
   LuTrash2 as Trash2,
 } from 'react-icons/lu'
 import {
-  generateCoordsFinderConfig,
-  validateForExport,
-} from '../domain/exportConfig'
-import {
   cameraInfoMetrics,
   faceHasWorldOrientation,
   faceForLocalNormal,
@@ -60,15 +56,19 @@ import {
   referenceTextureForFace,
   sharedReferenceTextureForFaces,
   sharedStatesForFaces,
-  sharedVariantTransformsForFaces,
-  variantTransformsForFace,
+  sharedVariantsForFaces,
+  variantsForFace,
 } from '../domain/references'
+import {
+  exportFileFor,
+  validateForExport,
+} from '../domain/exportConfig'
+import { variantTransformStyle } from '../domain/textureVariants'
 import {
   defaultGrassTintSettings,
   scanOrders,
   searchDirections,
   textureAlgorithms,
-  type CandidateTransform,
   type EditorDocument,
   type FaceEvidence,
   type Point3,
@@ -88,17 +88,6 @@ interface InspectorProps {
   busy: boolean
   onOpenImage?: () => void
   onAutoFill: (evidenceIds?: string[]) => void
-}
-
-function transformStyle(transform: CandidateTransform): string {
-  return {
-    identity: 'none',
-    rotate90: 'rotate(90deg)',
-    rotate180: 'rotate(180deg)',
-    rotate270: 'rotate(270deg)',
-    mirrorX: 'scaleX(-1)',
-    mirrorXRotate180: 'scaleY(-1)',
-  }[transform]
 }
 
 function NumberField({
@@ -321,6 +310,41 @@ function InfoTip({ label, children }: { label: string; children: ReactNode }) {
     <div className="info-tip" tabIndex={0} aria-label={label}>
       <Info size={14} aria-hidden="true" />
       <div className="info-tip-content" role="tooltip">{children}</div>
+    </div>
+  )
+}
+
+function TextureAlgorithmReference() {
+  return (
+    <div className="algorithm-reference-content">
+      <table>
+        <thead>
+          <tr>
+            <th>MC Version</th>
+            <th>Algorithm</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>&lt;=1.12.2</td><td>Vanilla-1</td></tr>
+          <tr><td>1.13-1.21.1</td><td>Vanilla-2</td></tr>
+          <tr><td>1.21.2+</td><td>Vanilla-3</td></tr>
+          <tr><td>Bedrock Edition</td><td>Bedrock</td></tr>
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th>MC Version</th>
+            <th>Sodium Version</th>
+            <th>Algorithm</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>1.16-1.18.2</td><td>1.0-4.1</td><td>Sodium-1</td></tr>
+          <tr><td>1.19-1.19.3</td><td>4.2-4.8</td><td>Sodium-2</td></tr>
+          <tr><td>Bedrock Edition</td><td>—</td><td>Bedrock</td></tr>
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -1037,14 +1061,36 @@ function FaceInspector({
     temperature === defaultGrassTintSettings.temperature &&
     downfall === defaultGrassTintSettings.downfall
   const renderedReferenceUrl = displayReferenceUrl || referenceUrl
-  const candidates = Array.from({ length: evidence.stateCount }, (_, index) => index)
-  const variantTransforms = evidenceFace
-    ? variantTransformsForFace(evidence.blockId, evidenceFace)
-    : sharedVariantTransformsForFaces(evidence.blockId, possibleEvidenceFaces) ?? []
+  const fallbackCandidateFace = possibleEvidenceFaces.find(
+    (face) =>
+      variantsForFace(
+        evidence.blockId,
+        face,
+        document.scanner.textureAlgorithm,
+      ).length === evidence.stateCount,
+  )
+  const candidates = evidenceFace
+    ? variantsForFace(
+        evidence.blockId,
+        evidenceFace,
+        document.scanner.textureAlgorithm,
+      )
+    : sharedVariantsForFaces(
+        evidence.blockId,
+        possibleEvidenceFaces,
+        document.scanner.textureAlgorithm,
+      ) ??
+      (fallbackCandidateFace
+        ? variantsForFace(
+            evidence.blockId,
+            fallbackCandidateFace,
+            document.scanner.textureAlgorithm,
+          )
+        : [])
   const selectedTransform =
     evidence.selectedVariant === undefined || !profile
       ? undefined
-      : variantTransforms[evidence.selectedVariant]
+      : variantTransformStyle(evidence.selectedVariant)
   const statuses = new Set(selectedEvidence.map((entry) => entry.reviewStatus))
   const selectedFaces = selectedEvidence.map((entry) =>
     faceForLocalNormal(document.scene.axisMapping, entry.localNormal),
@@ -1132,7 +1178,7 @@ function FaceInspector({
                 <img
                   src={renderedReferenceUrl}
                   alt={`${profile.label} reference${evidence.selectedVariant === undefined ? '' : `, variant ${evidence.selectedVariant}`}`}
-                  style={selectedTransform ? { transform: transformStyle(selectedTransform) } : undefined}
+                  style={selectedTransform ? { transform: selectedTransform } : undefined}
                 />
               ) : (
                 <div className="reference-unavailable">
@@ -1191,7 +1237,11 @@ function FaceInspector({
                     entry.localNormal,
                     sceneLatticeParity(document.scene),
                   )
-                  return !sharedStatesForFaces(candidate.id, faces)
+                  return !sharedStatesForFaces(
+                    candidate.id,
+                    faces,
+                    document.scanner.textureAlgorithm,
+                  )
                 },
               )}
             >
@@ -1202,7 +1252,11 @@ function FaceInspector({
                   entry.localNormal,
                   sceneLatticeParity(document.scene),
                 )
-                return !sharedStatesForFaces(candidate.id, faces)
+                return !sharedStatesForFaces(
+                  candidate.id,
+                  faces,
+                  document.scanner.textureAlgorithm,
+                )
               })
                 ? ' — No side face variants'
                 : ''}
@@ -1275,7 +1329,6 @@ function FaceInspector({
           <h3>Visible variant</h3>
           <div className="candidate-grid">
             {candidates.map((variant) => {
-              const transform = variantTransforms[variant]
               const score = evidence.scores?.find((entry) => entry.variant === variant)?.score
               return (
                 <button
@@ -1290,7 +1343,7 @@ function FaceInspector({
                       <img
                         src={renderedReferenceUrl}
                         alt=""
-                        style={{ transform: transformStyle(transform) }}
+                        style={{ transform: variantTransformStyle(variant) }}
                       />
                     ) : (
                       <span className="candidate-unavailable">—</span>
@@ -1415,14 +1468,11 @@ function ReviewFacePreview({
   const referenceUrl = evidenceFace
     ? referenceTextureForFace(evidence.blockId, evidenceFace)
     : undefined
-  const variantTransforms = evidenceFace
-    ? variantTransformsForFace(evidence.blockId, evidenceFace)
-    : []
   const displayVariant = evidence.selectedVariant ?? evidence.scores?.[0]?.variant
   const tentativeBestMatch = evidence.selectedVariant === undefined && displayVariant !== undefined
   const selectedTransform = displayVariant === undefined
     ? undefined
-    : variantTransforms[displayVariant]
+    : variantTransformStyle(displayVariant)
 
   useEffect(() => {
     let active = true
@@ -1515,7 +1565,7 @@ function ReviewFacePreview({
                   ? 'No analysis result'
                   : `Selected variant ${displayVariant}`}
               style={selectedTransform
-                ? { transform: transformStyle(selectedTransform) }
+                ? { transform: selectedTransform }
                 : undefined}
             />
           ) : (
@@ -1792,18 +1842,16 @@ function ExportInspector() {
   const updateScanner = useEditorStore((state) => state.updateScanner)
   const updateBounds = useEditorStore((state) => state.updateBounds)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const validation = validateForExport(document)
-  const config = generateCoordsFinderConfig(document)
+  const format = document.scanner.exportFormat
+  const validation = validateForExport(document, 'native', format)
   const bounds = document.scanner.bounds
   const hasOffsets = document.scanner.offsetsEnabled &&
     (document.offsets ?? []).some((entry) => !entry.ignored)
 
   const downloadConfig = () => {
     if (validation.errors.length > 0) return
-    const filename = `${document.projectName
-      .trim()
-      .replace(/[<>:"/\\|?*]/g, '-') || 'coordsfinder'}.conf`
-    downloadBlob(new Blob([config], { type: 'text/plain;charset=utf-8' }), filename)
+    const file = exportFileFor(document, format)
+    downloadBlob(new Blob([file.content], { type: file.mime }), file.filename)
   }
 
   return (
@@ -1845,55 +1893,47 @@ function ExportInspector() {
         </div>
       </div>
 
-      <div className={document.scanner.textureEnabled ? 'field' : 'field setting-disabled'}
-        title={document.scanner.textureEnabled ? undefined : 'This setting is only relevant when texture rotations are used.'}>
-        <div className="field-label">
-          <span>Texture algorithm</span>
-          <InfoTip label="Algorithm version reference">
-            {!document.scanner.textureEnabled ? 'This setting is only relevant when texture rotations are used.' : <div className="algorithm-reference-content">
-              <table>
-                <thead>
-                  <tr>
-                    <th>MC Version</th>
-                    <th>Algorithm</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr><td>&lt;=1.12.2</td><td>Vanilla-1</td></tr>
-                  <tr><td>1.13-1.21.1</td><td>Vanilla-2</td></tr>
-                  <tr><td>1.21.2+</td><td>Vanilla-3</td></tr>
-                </tbody>
-              </table>
-              <table>
-                <thead>
-                  <tr>
-                    <th>MC Version</th>
-                    <th>Sodium Version</th>
-                    <th>Algorithm</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr><td>1.16-1.18.2</td><td>1.0-4.1</td><td>Sodium-1</td></tr>
-                  <tr><td>1.19-1.19.3</td><td>4.2-4.8</td><td>Sodium-2</td></tr>
-                </tbody>
-              </table>
-            </div>}
-          </InfoTip>
-        </div>
-        <select
-          disabled={!document.scanner.textureEnabled}
-          title={document.scanner.textureEnabled ? undefined : 'This setting is only relevant when texture rotations are used.'}
-          aria-label="Texture algorithm"
-          value={document.scanner.textureAlgorithm}
-          onChange={(event) =>
-            updateScanner({ textureAlgorithm: event.target.value as TextureAlgorithm })
-          }
-        >
-          {textureAlgorithms.map((algorithm) => (
-            <option key={algorithm} value={algorithm}>{algorithm}</option>
-          ))}
-        </select>
-      </div>
+      {(() => {
+        const bedrockEdition = document.scanner.textureAlgorithm === 'Bedrock'
+        const algorithmDisabled = !document.scanner.textureEnabled || bedrockEdition
+        const algorithmTitle = bedrockEdition
+          ? 'Bedrock Edition uses the Bedrock texture algorithm. Switch to Java in the top bar to choose a Java or Sodium algorithm.'
+          : !document.scanner.textureEnabled
+            ? 'This setting is only relevant when texture rotations are used.'
+            : undefined
+        return (
+          <div className={algorithmDisabled ? 'field setting-disabled' : 'field'}
+            title={algorithmTitle}>
+            <div className="field-label">
+              <span>Texture algorithm</span>
+              <InfoTip label="Algorithm version reference">
+                {!document.scanner.textureEnabled
+                  ? 'This setting is only relevant when texture rotations are used.'
+                  : <TextureAlgorithmReference />}
+              </InfoTip>
+            </div>
+            <select
+              disabled={algorithmDisabled}
+              title={algorithmTitle}
+              aria-label="Texture algorithm"
+              value={document.scanner.textureAlgorithm}
+              onChange={(event) =>
+                updateScanner({ textureAlgorithm: event.target.value as TextureAlgorithm })
+              }
+            >
+              {textureAlgorithms.map((algorithm) => (
+                <option
+                  disabled={bedrockEdition ? algorithm !== 'Bedrock' : algorithm === 'Bedrock'}
+                  key={algorithm}
+                  value={algorithm}
+                >
+                  {algorithm}
+                </option>
+              ))}
+            </select>
+          </div>
+        )
+      })()}
       <label className={hasOffsets ? 'field setting-disabled' : 'field'}
         title={hasOffsets ? 'Block offsets use fanda857 & epic10l2’s fast bit lifting algorithm, which makes this setting irrelevant.' : undefined}>
         <div className="field-label">

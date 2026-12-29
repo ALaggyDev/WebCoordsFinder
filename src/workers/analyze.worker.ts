@@ -115,15 +115,14 @@ function referencePixels(job: AutoAnalyzeJob, size: number): Promise<ImageData> 
 function referenceGradient(
   job: AutoAnalyzeJob,
   size: number,
-  transformIndex: number,
+  variant: AutoAnalyzeJob['variants'][number],
 ): Promise<NormalizedGradientVector> {
-  const transform = job.transforms[transformIndex]
-  const key = `${referenceCacheKey(job, size)}:${transform}`
+  const key = `${referenceCacheKey(job, size)}:${variant}`
   const cached = referenceGradientCache.get(key)
   if (cached) return cached
   const promise = referencePixels(job, size).then((pixels) =>
     normalizedGradientVector(
-      transformPixels(pixels.data, size, transform),
+      transformPixels(pixels.data, size, variant),
       size,
     ),
   )
@@ -141,7 +140,10 @@ async function analyzeJob(
     size,
   )
   const references = await Promise.all(
-    job.transforms.map((_, index) => referenceGradient(job, size, index)),
+    job.variants.map(async (variant) => ({
+      variant,
+      vector: await referenceGradient(job, size, variant),
+    })),
   )
   const { scores, confidence } = scoreNormalizedGradientCandidates(
     sample,

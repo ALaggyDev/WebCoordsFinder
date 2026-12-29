@@ -77,6 +77,27 @@ export function TopBar({
   const [theme, setTheme] = useState<ColorTheme>(getInitialTheme)
   const step = useEditorStore((state) => state.step)
   const setStep = useEditorStore((state) => state.setStep)
+  const textureAlgorithm = useEditorStore(
+    (state) => state.document.scanner.textureAlgorithm,
+  )
+  const javaTextureAlgorithm = useEditorStore(
+    (state) => state.document.scanner.javaTextureAlgorithm,
+  )
+  const updateScanner = useEditorStore((state) => state.updateScanner)
+  const bedrockEdition = textureAlgorithm === 'Bedrock'
+
+  const selectEdition = (bedrock: boolean) => {
+    if (bedrock) {
+      if (!bedrockEdition) updateScanner({ textureAlgorithm: 'Bedrock' })
+      return
+    }
+    if (bedrockEdition) {
+      updateScanner({
+        textureAlgorithm:
+          javaTextureAlgorithm === 'Bedrock' ? 'Vanilla-3' : javaTextureAlgorithm,
+      })
+    }
+  }
 
   const activeProject = projects.find((project) => project.id === activeProjectId)
 
@@ -172,6 +193,30 @@ export function TopBar({
         </nav>
       )}
       <div className="topbar-utility-actions">
+        {currentPath === '/' && (
+          <div
+            aria-label="Java / Bedrock"
+            className="edition-toggle"
+            role="group"
+          >
+            <button
+              aria-pressed={!bedrockEdition}
+              disabled={!activeProjectId}
+              onClick={() => selectEdition(false)}
+              type="button"
+            >
+              Java
+            </button>
+            <button
+              aria-pressed={bedrockEdition}
+              disabled={!activeProjectId}
+              onClick={() => selectEdition(true)}
+              type="button"
+            >
+              Bedrock
+            </button>
+          </div>
+        )}
         <div className="theme-menu">
           <button
             className="icon-button topbar-theme"

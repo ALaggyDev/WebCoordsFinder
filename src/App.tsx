@@ -47,7 +47,7 @@ import {
 import {
   blockProfileMap,
   referenceTextureForFace,
-  variantTransformsForFace,
+  variantsForFace,
 } from './domain/references'
 import type { EditorDocument } from './domain/types'
 import {
@@ -389,11 +389,21 @@ function App() {
       const shortcut = toolShortcut[event.key.toLowerCase() as keyof typeof toolShortcut]
       if (shortcut) setTool(shortcut)
       if (/^[0-3]$/.test(event.key) && selectedEvidenceIds[0]) {
-        const evidence = useEditorStore
-          .getState()
-          .document.evidence.find((entry) => entry.id === selectedEvidenceIds[0])
-        const variant = Number(event.key)
-        if (evidence && variant < evidence.stateCount) setVariant(evidence.id, variant)
+        const currentDocument = useEditorStore.getState().document
+        const evidence = currentDocument.evidence.find(
+          (entry) => entry.id === selectedEvidenceIds[0],
+        )
+        const face = evidence
+          ? faceForLocalNormal(currentDocument.scene.axisMapping, evidence.localNormal)
+          : undefined
+        const variant = evidence && face
+          ? variantsForFace(
+              evidence.blockId,
+              face,
+              currentDocument.scanner.textureAlgorithm,
+            )[Number(event.key)]
+          : undefined
+        if (evidence && variant) setVariant(evidence.id, variant)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -721,7 +731,11 @@ function App() {
           referenceUrl,
           animationTick: state.document.animationTicks?.[entry.blockId] ?? 1,
           grassTint: entry.blockSettings?.grassTint,
-          transforms: variantTransformsForFace(entry.blockId, face),
+          variants: variantsForFace(
+            entry.blockId,
+            face,
+            state.document.scanner.textureAlgorithm,
+          ),
         }]
       })
       const requestId = crypto.randomUUID()

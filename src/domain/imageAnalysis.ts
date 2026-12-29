@@ -1,11 +1,12 @@
 import type {
   CandidateScore,
-  CandidateTransform,
   GrassTintSettings,
   Point2,
   ResourcePackSettings,
+  TextureVariant,
 } from './types'
 import { defaultGrassTintSettings } from './types'
+import { parseTextureVariant } from './textureVariants'
 import { textureAnimation, textureAnimationFrame, textureFrameRect } from './textureAnimation'
 import { grassColorMapSource, resolveTextureSource } from './resourcePacks'
 import {
@@ -315,44 +316,38 @@ export function imageDataUrl(imageData: ImageData): string {
 export function transformPixels(
   source: Uint8ClampedArray,
   size: number,
-  transform: CandidateTransform,
+  variant: TextureVariant,
 ): Uint8ClampedArray {
   const output = new Uint8ClampedArray(source.length)
-  // The switch maps each output pixel back to its source, keeping every
-  // transform exact and avoiding interpolation of the reference texture.
-  const copy = (targetX: number, targetY: number, sourceX: number, sourceY: number) => {
-    const sourceOffset = (sourceY * size + sourceX) * 4
-    const targetOffset = (targetY * size + targetX) * 4
-    output.set(source.subarray(sourceOffset, sourceOffset + 4), targetOffset)
-  }
-
+  const { turn, mirror } = parseTextureVariant(variant)!
+  // Map each output pixel back to its exact source pixel. The semantic order
+  // is horizontal mirror first, then clockwise rotation.
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
-      let sx = x
-      let sy = y
-      switch (transform) {
-        case 'rotate90':
-          sx = y
-          sy = size - 1 - x
+      let u: number
+      let v: number
+      switch (turn) {
+        case 90:
+          u = y
+          v = size - 1 - x
           break
-        case 'rotate180':
-          sx = size - 1 - x
-          sy = size - 1 - y
+        case 180:
+          u = size - 1 - x
+          v = size - 1 - y
           break
-        case 'rotate270':
-          sx = size - 1 - y
-          sy = x
+        case 270:
+          u = size - 1 - y
+          v = x
           break
-        case 'mirrorX':
-          sx = size - 1 - x
-          break
-        case 'mirrorXRotate180':
-          sy = size - 1 - y
-          break
-        case 'identity':
+        default:
+          u = x
+          v = y
           break
       }
-      copy(x, y, sx, sy)
+      if (mirror) u = size - 1 - u
+      const sourceOffset = (v * size + u) * 4
+      const targetOffset = (y * size + x) * 4
+      output.set(source.subarray(sourceOffset, sourceOffset + 4), targetOffset)
     }
   }
   return output
@@ -432,12 +427,12 @@ export function normalizedGradientVectorScore(
 
 export function scoreNormalizedGradientCandidates(
   sample: NormalizedGradientVector,
-  references: NormalizedGradientVector[],
+  references: Array<{ variant: TextureVariant; vector: NormalizedGradientVector }>,
 ): { scores: CandidateScore[]; confidence: number } {
   const scores = references
-    .map((reference, variant) => ({
+    .map(({ variant, vector }) => ({
       variant,
-      score: normalizedGradientVectorScore(sample, reference),
+      score: normalizedGradientVectorScore(sample, vector),
     }))
     .sort((left, right) => right.score - left.score)
   return {

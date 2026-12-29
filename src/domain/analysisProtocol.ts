@@ -1,9 +1,9 @@
 import type {
   CandidateScore,
-  CandidateTransform,
   GrassTintSettings,
   Point2,
   ResourcePackSettings,
+  TextureVariant,
 } from './types'
 
 export interface AutoAnalyzeJob {
@@ -12,7 +12,7 @@ export interface AutoAnalyzeJob {
   referenceUrl: string
   animationTick?: number
   grassTint?: GrassTintSettings
-  transforms: CandidateTransform[]
+  variants: TextureVariant[]
 }
 
 export interface AutoAnalyzeRequest {

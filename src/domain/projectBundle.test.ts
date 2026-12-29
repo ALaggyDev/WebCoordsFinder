@@ -16,6 +16,22 @@ describe('project bundle web-search checkpoints', () => {
     const imported = await readProjectBundle(await buildProjectBundle(document))
     expect(imported.document.scanner.webSearch).toEqual(document.scanner.webSearch)
   })
+  it('round-trips version 8 checkpoints and export format settings', async () => {
+    const document = createTestDocument()
+    document.scanner.exportFormat = 'v2-json'
+    document.scanner.gameVersion = '1.21.4'
+    document.scanner.webSearch = {
+      engineVersion: 8, requestKey: '[8,"semantic-test"]', phase: 'paused',
+      processed: '10', total: '20', matchCount: '2', checksPerSecond: 50,
+      results: [], updatedAt: 1234,
+    }
+    const imported = await readProjectBundle(await buildProjectBundle(document))
+    expect(imported.document.scanner).toMatchObject({
+      exportFormat: 'v2-json', gameVersion: '1.21.4',
+    })
+    expect(imported.document.scanner.webSearch?.engineVersion).toBe(8)
+  })
+
   it('round-trips independently enabled evidence and shared bounds in schema 1', async () => {
     const document = createTestDocument()
     document.scanner.textureEnabled = true

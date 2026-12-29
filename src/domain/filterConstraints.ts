@@ -4,6 +4,8 @@ import type {
   TextureAlgorithm,
 } from './types'
 import type { ExportEvidence } from './exportConfig'
+import { blockProfileMap } from './references'
+import { parseTextureVariant } from './textureVariants'
 
 export interface CompiledFilterConstraint {
   x: number
@@ -54,10 +56,20 @@ function rotateFace(face: FaceDirection, turns: number): FaceDirection {
   return index < 0 ? face : horizontalFaces[(index + turns) % 4]
 }
 
+function verticalTurn(face: FaceDirection, turns: number): number {
+  if (face === 'up') return turns % 4
+  if (face === 'down') return (4 - (turns % 4)) % 4
+  return 0
+}
+
 function visibleFourWay(
   algorithm: TextureAlgorithm,
   modelIndex: number,
 ): number {
+  if (algorithm === 'Bedrock') {
+    // Bedrock raw rotation IDs 2 and 3 render as 270° and 180°.
+    return (modelIndex & 3) ^ ((modelIndex & 3) >> 1)
+  }
   return algorithm === 'Vanilla-3' ? modelIndex >> 2 : modelIndex & 3
 }
 
@@ -66,24 +78,51 @@ function observationMask(
   algorithm: TextureAlgorithm,
   turns: number,
 ): number {
-  let face = evidence.face
-  let rotation = evidence.selectedVariant!
-  if (evidence.blockId === 'netherrack') {
-    face = rotateFace(face, turns)
-    if (face === 'up') rotation = (rotation + turns) % 4
-    if (face === 'down') rotation = (rotation + 4 - turns) % 4
-  } else if (evidence.stateCount === 4) {
-    rotation = (rotation + turns) % 4
-  }
+  const variant = evidence.selectedVariant
+  if (!variant) return 0
+  const parsed = parseTextureVariant(variant)
+  if (!parsed) return 0
+  const face = rotateFace(evidence.face, turns)
+  const observedTurns = (parsed.turn / 90 + verticalTurn(face, turns)) % 4
+  const mirror = parsed.mirror
+  const family = blockProfileMap.get(evidence.blockId)?.modelFamily ??
+    (evidence.blockId === 'netherrack' ? 'netherrack' : 'quarter-turn')
 
   let mask = 0
+  if (algorithm === 'Bedrock') {
+    if (mirror) return 0
+    for (let modelIndex = 0; modelIndex < 4; modelIndex += 1) {
+      if (visibleFourWay(algorithm, modelIndex) === observedTurns) {
+        mask |= 1 << modelIndex
+      }
+    }
+    return mask
+  }
+
   for (let modelIndex = 0; modelIndex < 16; modelIndex += 1) {
-    const accepted = evidence.blockId === 'netherrack'
-      ? netherrackFaceRotations[modelIndex][faceOrder.indexOf(face)] === rotation
-      : evidence.stateCount === 2
-        ? (visibleFourWay(algorithm, modelIndex) & 1) === rotation
-        : visibleFourWay(algorithm, modelIndex) === rotation
-    if (accepted) mask |= 1 << modelIndex
+    if (family === 'netherrack') {
+      if (
+        !mirror &&
+        netherrackFaceRotations[modelIndex][faceOrder.indexOf(face)] ===
+          observedTurns
+      ) {
+        mask |= 1 << modelIndex
+      }
+      continue
+    }
+    const variantIndex = visibleFourWay(algorithm, modelIndex)
+    if (family === 'mirrored-cube') {
+      const modelTurns = verticalTurn(face, variantIndex & 2)
+      const modelMirror = (variantIndex & 1) !== 0
+      if (observedTurns === modelTurns && mirror === modelMirror) {
+        mask |= 1 << modelIndex
+      }
+    } else if (
+      !mirror &&
+      verticalTurn(face, variantIndex) === observedTurns
+    ) {
+      mask |= 1 << modelIndex
+    }
   }
   return mask
 }

@@ -147,7 +147,7 @@ export function TextureDirectionPanel() {
           evidenceId: evidence.id,
           quad,
           referenceUrl: remoteBlockTextureUrl(texture),
-          transforms: ['identity', 'rotate90', 'rotate180', 'rotate270'],
+          variants: ['0', '90', '180', '270'],
         }],
       }
       const finish = () => {
@@ -163,7 +163,10 @@ export function TextureDirectionPanel() {
           return
         }
         const result = event.data.results[0]
-        const rotation = result ? DIRECTION_ROTATIONS[result.scores[0]?.variant] : undefined
+        const bestVariant = result?.scores[0]?.variant
+        const rotation = bestVariant && !bestVariant.endsWith('-mirror')
+          ? DIRECTION_ROTATIONS[Number(bestVariant) / 90]
+          : undefined
         finish()
         if (result && rotation !== undefined && result.confidence > 0 &&
           result.confidence >= document.scanner.confidenceThreshold) {

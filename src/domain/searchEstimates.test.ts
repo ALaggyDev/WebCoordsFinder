@@ -53,7 +53,7 @@ describe('search estimates', () => {
         localNormal: { x: 0, y: 1, z: 0 },
         blockId: 'stone',
         stateCount: 4,
-        selectedVariant: 0,
+        selectedVariant: '0',
         reviewStatus: 'confirmed',
       },
       {
@@ -63,7 +63,7 @@ describe('search estimates', () => {
         localNormal: { x: 0, y: 1, z: 0 },
         blockId: 'stone',
         stateCount: 4,
-        selectedVariant: 1,
+        selectedVariant: '0-mirror',
         reviewStatus: 'confirmed',
       },
     ] satisfies FaceEvidence[]

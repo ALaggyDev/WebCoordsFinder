@@ -47,6 +47,8 @@ const projectSchema = z
           zEnd: z.number().int(),
         }).optional(),
         textureAlgorithm: z.enum(textureAlgorithms),
+        exportFormat: z.enum(['v1', 'v2-toml', 'v2-json']).optional(),
+        gameVersion: z.string().optional(),
         directions: z
           .array(searchDirectionSchema)
           .refine(
@@ -62,6 +64,7 @@ const projectSchema = z
               z.literal(5),
               z.literal(6),
               z.literal(7),
+              z.literal(8),
             ]),
             requestKey: z.string(),
             phase: z.enum([

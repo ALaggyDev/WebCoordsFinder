@@ -15,7 +15,7 @@ import type {
 // The web-search protocol keeps exact counters as BigInt in memory and as
 // decimal strings at the persisted document boundary.
 export const MAX_WEB_SEARCH_RESULTS = 1_000
-export const WEB_SEARCH_ENGINE_VERSION = 7
+export const WEB_SEARCH_ENGINE_VERSION = 8
 
 const textureModeIds: Record<TextureAlgorithm, number> = {
   'Vanilla-1': 0,
@@ -23,6 +23,7 @@ const textureModeIds: Record<TextureAlgorithm, number> = {
   'Vanilla-3': 2,
   'Sodium-1': 3,
   'Sodium-2': 4,
+  Bedrock: 5,
 }
 
 const scanOrderIds: Record<ScanOrder, number> = {

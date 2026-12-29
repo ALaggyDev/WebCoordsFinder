@@ -125,12 +125,12 @@ describe('resource packs', () => {
     const document = createEmptyDocument()
     document.evidence = [{
       id: 'face', faceId: 'face', blockId: 'stone', localNormal: { x: 0, y: 0, z: 1 },
-      latticeCoordinate: { x: 0, y: 0, z: 0 }, selectedVariant: 2, reviewStatus: 'confirmed',
-      stateCount: 4, confidence: 0.9, scores: [{ variant: 2, score: 0.9 }],
+      latticeCoordinate: { x: 0, y: 0, z: 0 }, selectedVariant: '180', reviewStatus: 'confirmed',
+      stateCount: 4, confidence: 0.9, scores: [{ variant: '180', score: 0.9 }],
     }, {
       id: 'proposal', faceId: 'proposal', blockId: 'stone', localNormal: { x: 0, y: 0, z: 1 },
-      latticeCoordinate: { x: 1, y: 0, z: 0 }, selectedVariant: 1, reviewStatus: 'proposed',
-      stateCount: 4, confidence: 0.8, scores: [{ variant: 1, score: 0.8 }],
+      latticeCoordinate: { x: 1, y: 0, z: 0 }, selectedVariant: '0-mirror', reviewStatus: 'proposed',
+      stateCount: 4, confidence: 0.8, scores: [{ variant: '0-mirror', score: 0.8 }],
     }]
     document.scanner.webSearch = {
       engineVersion: 7, requestKey: 'preserved-search', phase: 'paused',
