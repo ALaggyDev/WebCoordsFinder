@@ -777,6 +777,14 @@ function mutateDocument(
   }
 }
 
+function offsetEditorStateForEdition(state: EditorState, document: EditorDocument) {
+  if (document.scanner.textureAlgorithm !== 'Bedrock') return {}
+  return {
+    step: state.step === 'offsets' ? 'faces' as const : state.step,
+    selectedOffsetId: null,
+  }
+}
+
 function removeFaces(document: EditorDocument, ids: Set<string>): void {
   document.scene.faces = document.scene.faces.filter((face) => !ids.has(face.id))
   pruneGeometry(document)
@@ -994,7 +1002,9 @@ export const useEditorStore = create<EditorState>((set) => ({
   }),
   // Workflow stages change the inspector, not which canvas operation is
   // available. This lets an analyst correct geometry while aligning offsets.
-  setStep: (step) => set({ step }),
+  setStep: (step) => set((state) =>
+    step === 'offsets' && state.document.scanner.textureAlgorithm === 'Bedrock' ? state : { step },
+  ),
   setFaceTab: (faceTab) => set({ faceTab }),
   setTool: (tool) =>
     set((state) => {
@@ -1800,8 +1810,8 @@ export const useEditorStore = create<EditorState>((set) => ({
       }),
     ),
   updateScanner: (patch) =>
-    set((state) =>
-      mutateDocument(state, (document) => {
+    set((state) => {
+      const updated = mutateDocument(state, (document) => {
         const previousAlgorithm = document.scanner.textureAlgorithm
         if (
           patch.textureAlgorithm !== undefined &&
@@ -1847,8 +1857,9 @@ export const useEditorStore = create<EditorState>((set) => ({
           })
         }
         if (patch.confidenceThreshold !== undefined) syncUnconfirmedProposals(document)
-      }),
-    ),
+      })
+      return { ...updated, ...offsetEditorStateForEdition(state, updated.document) }
+    }),
   updateBounds: (patch) =>
     set((state) =>
       mutateDocument(state, (document) => {
@@ -1884,6 +1895,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         document,
         past: state.past.slice(0, -1),
         future: [state.document, ...state.future].slice(0, 60),
+        ...offsetEditorStateForEdition(state, document),
         orientationDraft: null,
         selectedEdges: [],
         selectedEvidenceIds: [],
@@ -1901,6 +1913,7 @@ export const useEditorStore = create<EditorState>((set) => ({
         document,
         past: [...state.past, state.document].slice(-60),
         future: state.future.slice(1),
+        ...offsetEditorStateForEdition(state, document),
         orientationDraft: null,
         selectedEdges: [],
         selectedEvidenceIds: [],

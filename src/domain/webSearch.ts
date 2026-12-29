@@ -1,4 +1,5 @@
 import { confirmedUniqueEvidence, validateForExport } from './exportConfig'
+import { blockOffsetSearchEnabled } from './blockOffsets'
 import { compileOffsetDirections, offsetTraversalBits, type OffsetConstraint } from './offsetSearch'
 import { compileFilterDirections } from './filterConstraints'
 import type {
@@ -332,8 +333,13 @@ export function createWebSearchRequest(
   document: EditorDocument,
 ): WebSearchRequest {
   const textures = document.scanner.textureEnabled !== false
-  const offsets = document.scanner.offsetsEnabled === true
-  if (!textures && !offsets) throw new Error('Enable texture rotations or block offsets to search.')
+  const offsets = blockOffsetSearchEnabled(document.scanner)
+  const bedrock = document.scanner.textureAlgorithm === 'Bedrock'
+  if (!textures && !offsets) {
+    throw new Error(bedrock
+      ? 'Enable texture rotations to search in Bedrock Edition.'
+      : 'Enable texture rotations or block offsets to search.')
+  }
   const textureRows = textures ? confirmedUniqueEvidence(document) : []
   const offsetConstraints = offsets ? compileOffsetDirections(document) : document.scanner.directions.map(() => [])
   const hasOffsets = offsetConstraints.some((entries) => entries.length > 0)
@@ -347,7 +353,11 @@ export function createWebSearchRequest(
       throw new Error('Select at least one unique quarter-turn search direction.')
     }
   }
-  if (!textureRows.length && !hasOffsets) throw new Error('Confirm a texture face or add an active block offset to search.')
+  if (!textureRows.length && !hasOffsets) {
+    throw new Error(bedrock
+      ? 'Confirm a texture face to search in Bedrock Edition.'
+      : 'Confirm a texture face or add an active block offset to search.')
+  }
   const yUnconstrained = textureRows.length === 0
 
   const { bounds } = document.scanner

@@ -229,7 +229,7 @@ describe('web search configuration', () => {
     expect(request.forcedErrorsByDirection).toEqual([0])
   })
 
-  it('maps Bedrock texture mode and semantic turns to the WASM scanner', () => {
+  it('maps Bedrock texture turns to WASM and ignores saved Java offsets', () => {
     const document = searchableDocument()
     document.scanner.textureAlgorithm = 'Bedrock'
     document.evidence = [{
@@ -239,11 +239,22 @@ describe('web search configuration', () => {
       selectedVariant: '90',
       localNormal: { x: 0, y: -1, z: 0 },
     }]
+    document.scanner.offsetsEnabled = true
+    document.offsets = [{
+      id: 'grass', blockId: 'short_grass', modelIndex: 0,
+      position: { x: 0, y: 0, z: 0 },
+      nibbles: { x: 0, y: 0, z: 0 }, tint: '#91bd59',
+    }]
     const request = createWebSearchRequest(document)
     expect(request.mode).toBe(5)
+    expect(request.offsetBits).toBe(0)
+    expect(request.offsetConstraintsByDirection).toEqual([[]])
     expect(request.constraintsByDirection).toEqual([[
       { x: 0, y: 0, z: 0, acceptedIndices: 0b0010 },
     ]])
+
+    document.scanner.textureEnabled = false
+    expect(() => createWebSearchRequest(document)).toThrow('Enable texture rotations to search in Bedrock Edition.')
   })
 
   it('maps reverse spiral to its WASM scan order', () => {

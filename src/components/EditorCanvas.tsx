@@ -7,6 +7,7 @@ import {
   LuLayers3 as Layers3,
 } from 'react-icons/lu'
 import { OffsetOverlay } from './OffsetOverlay'
+import { blockOffsetsUnavailable } from '../domain/blockOffsets'
 import type Konva from 'konva'
 import {
   Arrow,
@@ -594,6 +595,7 @@ export function EditorCanvas() {
   const draftWidthInputRef = useRef<HTMLInputElement>(null)
   const draftHeightInputRef = useRef<HTMLInputElement>(null)
   const document = useEditorStore((state) => state.document)
+  const bedrockEdition = document.scanner.textureAlgorithm === 'Bedrock'
   const tool = useEditorStore((state) => state.tool)
   const orientationDraft = useEditorStore((state) => state.orientationDraft)
   const selectedEdges = useEditorStore((state) => state.selectedEdges)
@@ -1328,22 +1330,26 @@ export function EditorCanvas() {
             <Layers3 size={14} />
           </button>
           <div className="visualization-options">
-            {visualizationOptions.map((option) => (
-              <label className="visualization-option" key={option.key}>
-                <input
-                  type="checkbox"
-                  checked={visualizations[option.key]}
-                  onChange={(event) =>
-                    setVisualizations((current) => ({
-                      ...current,
-                      [option.key]: event.target.checked,
-                    }))
-                  }
-                />
-                <span><strong>{option.label}</strong></span>
-                <small className="visualization-tooltip">{option.description}</small>
-              </label>
-            ))}
+            {visualizationOptions.map((option) => {
+              const disabled = bedrockEdition && option.key === 'blockModels'
+              return (
+                <label className="visualization-option" key={option.key}>
+                  <input
+                    type="checkbox"
+                    checked={!disabled && visualizations[option.key]}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      setVisualizations((current) => ({
+                        ...current,
+                        [option.key]: event.target.checked,
+                      }))
+                    }
+                  />
+                  <span><strong>{option.label}</strong></span>
+                  <small className="visualization-tooltip">{disabled ? blockOffsetsUnavailable : option.description}</small>
+                </label>
+              )
+            })}
           </div>
         </div>
       </div>
@@ -1749,10 +1755,12 @@ export function EditorCanvas() {
             </>
           )}
         </Layer>
-        <OffsetOverlay
-          scale={view.scale}
-          showModels={visualizationsVisible && visualizations.blockModels}
-        />
+        {!bedrockEdition && (
+          <OffsetOverlay
+            scale={view.scale}
+            showModels={visualizationsVisible && visualizations.blockModels}
+          />
+        )}
         {boxSelection && (
           <Layer listening={false}>
             <Rect

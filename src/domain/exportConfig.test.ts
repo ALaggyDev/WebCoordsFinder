@@ -446,7 +446,7 @@ describe('CoordsFinder export', () => {
     expect(validateForExport(document, 'native', 'v2-toml').errors).toEqual([])
   })
 
-  it('exports Bedrock faces as schema v2 only and rejects Java offsets', () => {
+  it('exports Bedrock faces as schema v2 only and excludes saved Java offsets', () => {
     const document = documentWith([
       { ...evidence('top', { x: 0, y: 0, z: 0 }, 4, '90'), blockId: 'deepslate' },
     ])
@@ -479,11 +479,13 @@ describe('CoordsFinder export', () => {
       position: { x: 0, y: 0, z: 0 },
       nibbles: { x: 0, y: 0, z: 0 }, tint: '#91bd59',
     }]
+    expect(validateForExport(document, 'native', 'v2-toml').errors).toEqual([])
+    expect(validateForExport(document, 'browser').errors).toEqual([])
+    expect(generateV2Payload(document)).toEqual(payload)
+
+    document.scanner.textureEnabled = false
     expect(validateForExport(document, 'native', 'v2-toml').errors).toContain(
-      'Bedrock texture searches cannot be combined with Java block offsets.',
-    )
-    expect(validateForExport(document, 'browser').errors).toContain(
-      'Bedrock texture searches cannot be combined with Java block offsets.',
+      'Enable texture rotations and confirm a texture face to export in Bedrock Edition.',
     )
   })
 

@@ -8,7 +8,7 @@ import type {
   ValidationResult,
 } from './types'
 import { searchDirections } from './types'
-import { offsetEvidenceListSchema, offsetProfiles } from './blockOffsets'
+import { activeBlockOffsets, offsetEvidenceListSchema, offsetProfiles } from './blockOffsets'
 import { compileOffsetDirections } from './offsetSearch'
 import {
   isAxisMappingComplete,
@@ -87,12 +87,6 @@ function coordinateKey(evidence: Pick<ExportEvidence, 'coordinate'>): string {
   return `${x}:${y}:${z}`
 }
 
-function activeOffsets(document: EditorDocument) {
-  return document.scanner.offsetsEnabled
-    ? (document.offsets ?? []).filter((entry) => !entry.ignored)
-    : []
-}
-
 function exportRows(document: EditorDocument): ExportEvidence[] {
   return document.scanner.textureEnabled !== false
     ? confirmedUniqueEvidence(document)
@@ -157,12 +151,8 @@ export function validateForExport(
   const warnings: string[] = []
   const { bounds, textureAlgorithm } = document.scanner
   const rows = exportRows(document)
-  const offsets = activeOffsets(document)
+  const offsets = activeBlockOffsets(document)
   const hasOffsets = offsets.length > 0
-
-  if (textureAlgorithm === 'Bedrock' && hasOffsets) {
-    errors.push('Bedrock texture searches cannot be combined with Java block offsets.')
-  }
 
   if (target === 'native' && format === 'v1' && rows.length > 0 && textureAlgorithm === 'Bedrock') {
     errors.push('Bedrock texture searches require a schema v2 export format.')
@@ -258,7 +248,11 @@ export function validateForExport(
   ) {
     errors.push('Select at least one unique quarter-turn search direction.')
   }
-  if (rows.length === 0 && !hasOffsets) errors.push('Confirm a texture face or add an active block offset to export.')
+  if (rows.length === 0 && !hasOffsets) {
+    errors.push(textureAlgorithm === 'Bedrock'
+      ? 'Enable texture rotations and confirm a texture face to export in Bedrock Edition.'
+      : 'Confirm a texture face or add an active block offset to export.')
+  }
   if (
     bounds.xStart > bounds.xEnd ||
     (rows.length > 0 && bounds.yStart > bounds.yEnd) ||
@@ -387,7 +381,7 @@ function legacyRowVariant(entry: ExportEvidence): number {
 export function generateCoordsFinderConfig(document: EditorDocument): string {
   const { scanner } = document
   const rows = exportRows(document)
-  const offsets = activeOffsets(document)
+  const offsets = activeBlockOffsets(document)
   const lines = [
     '# Generated locally by WebCoordsFinder.',
     '',
@@ -452,7 +446,7 @@ function v2Faces(rows: ExportEvidence[]): V2Face[] {
 }
 
 function v2Offsets(document: EditorDocument): V2Offset[] {
-  return activeOffsets(document).flatMap((entry) => {
+  return activeBlockOffsets(document).flatMap((entry) => {
     const coordinate = mappedAnchorOffset(document.scene, document.anchorFaceId, entry.position)
     const profile = offsetProfiles[entry.blockId]
     if (!coordinate || !profile) return []
@@ -473,11 +467,8 @@ export function generateV2Payload(document: EditorDocument): V2ConfigPayload {
   const { scanner } = document
   const rows = exportRows(document)
   const offsets = v2Offsets(document)
-  const edition = rows.length > 0
-    ? editionForAlgorithm(scanner.textureAlgorithm)
-    : 'java'
   const game: V2ConfigPayload['game'] = {
-    edition,
+    edition: editionForAlgorithm(scanner.textureAlgorithm),
     game_version: scanner.gameVersion.trim() ||
       defaultGameVersionForAlgorithm(scanner.textureAlgorithm),
   }

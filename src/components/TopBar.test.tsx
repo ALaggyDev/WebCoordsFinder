@@ -75,8 +75,11 @@ describe('top bar project actions', () => {
     const group = screen.getByRole('group', { name: 'Java / Bedrock' })
     const java = within(group).getByRole('button', { name: 'Java' })
     const bedrock = within(group).getByRole('button', { name: 'Bedrock' })
+    const offsets = screen.getByRole('button', { name: /Offsets/ })
     expect(java).toHaveAttribute('aria-pressed', 'true')
     expect(bedrock).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(offsets)
+    expect(useEditorStore.getState().step).toBe('offsets')
 
     fireEvent.click(bedrock)
     expect(useEditorStore.getState().document.scanner).toMatchObject({
@@ -85,6 +88,8 @@ describe('top bar project actions', () => {
       gameVersion: '26.71',
     })
     expect(bedrock).toHaveAttribute('aria-pressed', 'true')
+    expect(offsets).toBeDisabled()
+    expect(useEditorStore.getState().step).toBe('faces')
 
     fireEvent.click(java)
     expect(useEditorStore.getState().document.scanner).toMatchObject({
@@ -93,6 +98,7 @@ describe('top bar project actions', () => {
       gameVersion: '1.19.3',
     })
     expect(java).toHaveAttribute('aria-pressed', 'true')
+    expect(offsets).toBeEnabled()
   })
 
   it('disables the edition toggle without an active project', () => {

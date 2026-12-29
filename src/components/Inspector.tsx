@@ -3,6 +3,7 @@ import { TextureDirectionPanel } from './DirectionInspector'
 import { GrassTintPicker } from './GrassTintPicker'
 import { ResourcePackPicker } from './ResourcePackPicker'
 import { resolveTextureSource } from '../domain/resourcePacks'
+import { activeBlockOffsets, blockOffsetSearchEnabled, blockOffsetsUnavailable } from '../domain/blockOffsets'
 import {
   useEffect,
   useMemo,
@@ -1845,8 +1846,8 @@ function ExportInspector() {
   const format = document.scanner.exportFormat
   const validation = validateForExport(document, 'native', format)
   const bounds = document.scanner.bounds
-  const hasOffsets = document.scanner.offsetsEnabled &&
-    (document.offsets ?? []).some((entry) => !entry.ignored)
+  const bedrockEdition = document.scanner.textureAlgorithm === 'Bedrock'
+  const hasOffsets = activeBlockOffsets(document).length > 0
 
   const downloadConfig = () => {
     if (validation.errors.length > 0) return
@@ -1877,16 +1878,15 @@ function ExportInspector() {
                 onChange={(event) => updateScanner({ textureEnabled: event.target.checked })} />
             </label>
           </div>
-          <div className="search-evidence-option">
-            <label className="check-field" title={[
+          <div className={bedrockEdition ? 'search-evidence-option setting-disabled' : 'search-evidence-option'}>
+            <label className="check-field" title={bedrockEdition ? blockOffsetsUnavailable : [
               'Search using the measured displacement of decorations such as grass and flowers.',
               'All Active observations are strict constraints; Ignore observations are excluded.',
               'Offsets constrain X/Z, so Y is unconstrained unless textures are also enabled.',
               'Horizontal rotations rotate both the block positions and their displacements.',
-              'Block offsets are supported by the browser search only.',
             ].join('\n')}>
               Block offsets
-              <input type="checkbox" checked={document.scanner.offsetsEnabled}
+              <input type="checkbox" checked={blockOffsetSearchEnabled(document.scanner)} disabled={bedrockEdition}
                 onChange={(event) => updateScanner({ offsetsEnabled: event.target.checked })} />
             </label>
           </div>
@@ -1894,7 +1894,6 @@ function ExportInspector() {
       </div>
 
       {(() => {
-        const bedrockEdition = document.scanner.textureAlgorithm === 'Bedrock'
         const algorithmDisabled = !document.scanner.textureEnabled || bedrockEdition
         const algorithmTitle = bedrockEdition
           ? 'Bedrock Edition uses the Bedrock texture algorithm. Switch to Java in the top bar to choose a Java or Sodium algorithm.'

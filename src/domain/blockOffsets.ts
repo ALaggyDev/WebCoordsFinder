@@ -11,6 +11,7 @@ import type {
   EditorDocument,
   Point2,
   Point3,
+  ScannerSettings,
   SceneGeometry,
 } from './types'
 
@@ -85,7 +86,20 @@ export const offsetEvidenceListSchema = z
     'Offset observation IDs must be unique.',
   )
 
+export const blockOffsetsUnavailable = 'Block offsets are only available in Java Edition.'
+
+export function blockOffsetSearchEnabled(scanner: ScannerSettings): boolean {
+  return scanner.textureAlgorithm !== 'Bedrock' && scanner.offsetsEnabled === true
+}
+
+export function activeBlockOffsets(document: EditorDocument): BlockOffsetEvidence[] {
+  return blockOffsetSearchEnabled(document.scanner)
+    ? (document.offsets ?? []).filter((entry) => !entry.ignored)
+    : []
+}
+
 export function offsetReadiness(document: EditorDocument): string | undefined {
+  if (document.scanner.textureAlgorithm === 'Bedrock') return blockOffsetsUnavailable
   if (document.scene.projection?.kind !== 'camera')
     return 'Build a 3D mesh in Geometry first. Extrude faces into the 3rd dimension to establish a 3D perspective.'
   if (

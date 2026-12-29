@@ -724,6 +724,14 @@ button:disabled {
   background: rgba(255, 255, 255, 0.035);
 }
 
+.visualization-option:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.visualization-option:has(input:disabled) > span {
+  opacity: 0.45;
+}
+
 .visualization-option input {
   margin: 2px 0 0;
   accent-color: var(--accent);

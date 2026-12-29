@@ -638,16 +638,21 @@ describe('texture edition settings', () => {
     const select = screen.getByLabelText('Texture algorithm')
     expect(within(select).getByRole('option', { name: 'Vanilla-3' })).toBeInTheDocument()
     expect(within(select).getByRole('option', { name: 'Bedrock' })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Block offsets' })).toBeEnabled()
     view.unmount()
 
     const bedrock = createTestDocument()
     bedrock.scanner.textureAlgorithm = 'Bedrock'
+    bedrock.scanner.offsetsEnabled = true
     useEditorStore.setState({ document: bedrock, step: 'export' })
     const bedrockView = render(<Inspector busy={false} onAutoFill={vi.fn()} />)
     const bedrockSelect = screen.getByLabelText('Texture algorithm')
     expect(bedrockSelect).toBeDisabled()
     expect(bedrockSelect).toHaveValue('Bedrock')
     expect(within(bedrockSelect).getByRole('option', { name: 'Vanilla-3' })).toBeDisabled()
+    const offsets = screen.getByRole('checkbox', { name: 'Block offsets' })
+    expect(offsets).toBeDisabled()
+    expect(offsets).not.toBeChecked()
     bedrockView.unmount()
   })
 })

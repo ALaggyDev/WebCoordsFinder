@@ -11,6 +11,7 @@ import {
   LuPalette as Palette,
 } from 'react-icons/lu'
 import { useEffect, useState } from 'react'
+import { blockOffsetsUnavailable } from '../domain/blockOffsets'
 import type { EditorStep } from '../domain/types'
 import type { AppPath } from '../domain/appRoutes'
 import type { ProjectSummary } from '../storage/db'
@@ -167,7 +168,8 @@ export function TopBar({
               data-step-number={String(index + 1).padStart(2, '0')}
               onClick={() => setStep(id)}
               type="button"
-              disabled={!activeProjectId}
+              disabled={!activeProjectId || (id === 'offsets' && bedrockEdition)}
+              title={id === 'offsets' && bedrockEdition ? blockOffsetsUnavailable : undefined}
             >
               <Icon size={15} />
               <span>{label}</span>

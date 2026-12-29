@@ -542,6 +542,7 @@ body.export-run-dialog-open {
 .export-inspector .advanced-settings.setting-disabled > summary,
 .export-inspector .advanced-settings.setting-disabled > .field-help,
 .export-inspector .advanced-settings.setting-disabled .check-field,
+.export-inspector .search-evidence-option.setting-disabled .check-field,
 .export-inspector input:disabled,
 .export-inspector select:disabled {
   opacity: .45;

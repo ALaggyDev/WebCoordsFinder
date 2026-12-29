@@ -18,6 +18,7 @@ import {
   LuTriangleAlert as AlertTriangle,
   LuX as X,
 } from 'react-icons/lu'
+import { activeBlockOffsets, blockOffsetSearchEnabled } from '../domain/blockOffsets'
 import {
   constraintBits,
   exportFileFor,
@@ -215,17 +216,18 @@ export function ExportRunDialog({
   const resultHasOffsets = Boolean(webSearch.offsetBits)
   const resultHasTextures = !webSearch.yUnconstrained
   const texturesEnabled = document.scanner.textureEnabled !== false
-  const activeOffsets = (document.offsets ?? []).filter((entry) => !entry.ignored).length
+  const offsetsEnabled = blockOffsetSearchEnabled(document.scanner)
+  const activeOffsets = activeBlockOffsets(document).length
   // Constraint errors must not hide the offset layout. With no active offsets,
   // retain texture estimates when the browser can still search textures alone.
-  const offsetSummary = (document.scanner.offsetsEnabled && activeOffsets > 0) || !texturesEnabled
+  const offsetSummary = activeOffsets > 0 || (!texturesEnabled && document.scanner.textureAlgorithm !== 'Bedrock')
   const validation = {
     rowCount: texturesEnabled ? browserValidation.rowCount : 0,
     errors: prepared.error ? [prepared.error] : [],
   }
   const yUnconstrained = prepared.request?.yUnconstrained ?? validation.rowCount === 0
   const browserMode = [
-    (prepared.request ? hasOffsets : document.scanner.offsetsEnabled) && 'Offsets',
+    (prepared.request ? hasOffsets : offsetsEnabled) && 'Offsets',
     (prepared.request ? !yUnconstrained : texturesEnabled) && 'Textures',
   ].filter(Boolean).join(' + ') || 'No evidence enabled'
   const { bounds, directions } = document.scanner
@@ -370,13 +372,13 @@ export function ExportRunDialog({
                   <span>Texture constraints</span>
                   <strong>{texturesEnabled ? validation.rowCount : 'Off'}</strong>
                   {offsetSummary && <small>{texturesEnabled ? 'Confirmed filter rows' : 'Not used in browser search'}</small>}
-                  {!offsetSummary && document.scanner.offsetsEnabled && <small>No active block offsets</small>}
+                  {!offsetSummary && offsetsEnabled && <small>No active block offsets</small>}
                 </div>
                 {offsetSummary ? <>
                   <div>
                     <span>Block offsets</span>
-                    <strong>{document.scanner.offsetsEnabled ? activeOffsets : 'Off'}</strong>
-                    <small>{document.scanner.offsetsEnabled ? 'Active · exact matches' : 'Not used in browser search'}</small>
+                    <strong>{offsetsEnabled ? activeOffsets : 'Off'}</strong>
+                    <small>{offsetsEnabled ? 'Active · exact matches' : 'Not used in browser search'}</small>
                   </div>
                   <div>
                     <span>X/Z search area</span>
@@ -423,14 +425,14 @@ export function ExportRunDialog({
               </div>
 
               {offsetSummary ? <p className="export-run-summary-note">
-                {document.scanner.offsetsEnabled && activeOffsets > 0 ? <>
+                {activeOffsets > 0 ? <>
                   {yUnconstrained
                     ? 'Offsets search X/Z only; Y is unknown.'
                     : 'Offsets filter X/Z first; texture rotations check the surviving results across Y.'}
                   <br />
                   Estimated runtime is around 15-60 seconds across the full 60m world (fanda857 & epic10l2's <a href="https://github.com/ALaggyDev/CoordsFinder/blob/main/docs/fast_bit_lifting.rs">fast bit lifting algorithm</a>).
                   {!yUnconstrained && ` Texture mismatch tolerance: ${document.scanner.errorTolerance}.`}
-                </> : document.scanner.offsetsEnabled
+                </> : offsetsEnabled
                   ? 'No active block offsets participate in this browser search.'
                   : 'Enable texture rotations or block offsets to search.'}
               </p> : <section className="export-run-section">
